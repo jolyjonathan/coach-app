@@ -116,8 +116,23 @@ jobs:
           repository: jolyjonathan/jjoly-infra
           token: ${{ secrets.INFRA_REPO_TOKEN }}
 
+      # Flux refuse tout commit non signé par une clé de confiance : la clé
+      # privée est le secret INFRA_SIGNING_KEY, la clé publique l'entrée
+      # ci-bot.sshpub du secret cles-git-confiance du cluster.
       - name: Mettre à jour le tag d'image (staging sur main, prod sur tag)
+        env:
+          CLE_SIGNATURE: ${{ secrets.INFRA_SIGNING_KEY }}
         run: |
+          if [ -z "$CLE_SIGNATURE" ]; then
+            echo "::error::Secret INFRA_SIGNING_KEY absent : Flux refuserait un commit non signé"
+            exit 1
+          fi
+          cle="$RUNNER_TEMP/cle-signature"
+          trap 'rm -f "$cle"' EXIT
+          install -m 600 /dev/null "$cle"
+          printf '%s\n' "$CLE_SIGNATURE" > "$cle"
+          git config gpg.format ssh
+          git config user.signingkey "$cle"
           TAG="${{ needs.build-push.outputs.tag }}"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             TARGET=apps/coach/prod/kustomization.yaml
@@ -145,7 +160,7 @@ jobs:
               exit 0
             fi
             git add "$TARGET"
-            git commit -m "deploy(coach): $TAG → $(basename $(dirname $TARGET))"
+            git commit -S -m "deploy(coach): $TAG → $(basename $(dirname $TARGET))"
             if git push origin HEAD:main; then
               echo "Poussé à la tentative $essai."
               exit 0
