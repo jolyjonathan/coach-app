@@ -2041,17 +2041,19 @@ const PROVIDERS = [
   {
     id: 'hae', name: 'Apple Santé · Health Auto Export', kind: 'hae',
     icon: '', brandColor: '#000', bg: '#000', fg: '#fff', appleStyle: true,
-    description: "L'app Health Auto Export envoie glycémie, VFC, FC au repos, sommeil "
-      + "et énergie active vers coach. Génère l'URL, colle-la dans une automatisation REST de l'app.",
+    description: "L'app Health Auto Export envoie glycémie, VFC, FC au repos, sommeil, "
+      + "énergie active et poids vers coach. Génère l'URL, colle-la dans une automatisation REST de l'app.",
   },
 ];
 
 const HAE_SETTINGS = [
   ['Type', 'REST API, format JSON, version v2'],
-  ['Indicateurs', 'Glycémie, Variabilité de la FC, FC au repos, Analyse du sommeil, Énergie active, Poids'],
+  ['Indicateurs', 'Glycémie, Variabilité de la FC, FC au repos, Analyse du sommeil, Énergie active, Poids. '
+    + 'Ne pas cocher « Fréquence cardiaque » : la FC brute alourdit l\'envoi au point de le faire refuser (erreur 413)'],
   ['Résumer les données', 'désactivé'],
-  ['Plage de dates', "une plage glissante d'au moins 2 jours (pas « Depuis la dernière synchronisation » : "
-    + "un capteur qui écrit dans Santé avec retard verrait ses mesures ignorées ; les doublons sont sans effet)"],
+  ['Plage de dates', "les 2 derniers jours (pas « Depuis la dernière synchronisation » : "
+    + "un capteur qui écrit dans Santé avec retard verrait ses mesures ignorées ; les doublons sont sans effet). "
+    + "Une plage de 7 jours dépasse la taille maximale d'un envoi (8 Mio)"],
   ['Fréquence', 'toutes les 15 minutes suffit'],
 ];
 

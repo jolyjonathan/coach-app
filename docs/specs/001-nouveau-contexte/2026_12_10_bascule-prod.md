@@ -96,7 +96,7 @@ kubectl -n prod get pods,certificate
 ## 6. Health Auto Export vers la prod
 
 1. Dans coach (prod), aller dans Profil, carte « Wearables & santé », puis générer l'URL du webhook et la copier.
-2. Dans Health Auto Export, remplacer l'URL de l'automatisation par celle de la prod. Garder la plage glissante de 7 jours (D-33), avec Glycémie et Poids cochés.
+2. Dans Health Auto Export, remplacer l'URL de l'automatisation par celle de la prod. Garder la plage glissante de 2 jours, sans la « Fréquence cardiaque » brute (D-39), avec Glycémie et Poids cochés.
 3. Lancer un « Téléchargement manuel ». La carte doit alors afficher une dernière réception.
 4. Dans Health Auto Export, l'ancienne automatisation vers staging est supprimée ou désactivée.
 
