@@ -68,6 +68,18 @@
    *   reps_to_failure ≈ reps + (10 - RPE)
    * Limite à 10 (cap de la formule Epley pour rester fiable).
    * ----------------------------------------------------------- */
+  function setE1rm(weight, reps, rir) {
+    const H = typeof window !== 'undefined' ? window.Hypertrophy : null;
+    return H ? H.e1rm(weight, reps, rir) : null;
+  }
+
+  function rirOf(s, h) {
+    if (s && s.rir != null && s.rir !== '') return +s.rir;
+    if (h && h.rir != null && h.rir !== '') return +h.rir;
+    if (h && isFinite(h.rpe) && h.rpe > 0) return Math.max(0, 10 - h.rpe);
+    return 2;
+  }
+
   function epleyAdjusted(weight, reps, rpe) {
     const w = +weight, r = +reps;
     if (!isFinite(w) || w <= 0 || !isFinite(r) || r < 1) return null;
@@ -145,11 +157,11 @@
   /* -----------------------------------------------------------
    * Initialisation : prior très large, le premier observé sert de seed.
    * ----------------------------------------------------------- */
-  function initialState(firstY, t0) {
+  function initialState(firstY, t0, firstR) {
     return {
       mu: firstY,
       beta: 0,            // pas de tendance connue au départ
-      Pmu: 25,            // σ=5kg sur le niveau au départ — modéré, pas faible
+      Pmu: firstR != null ? firstR : 25,
       Pmb: 0,
       Pb: 0.0025,         // σ_β=0.05 kg/jour ≈ ±5kg/mois — large par défaut
       lastT: t0,
@@ -192,48 +204,29 @@
         qScale = qScaleForResponder(r.type);
       }
     }
-    // Amélioration #3 : inflation du bruit d'observation selon la fatigue.
-    // Un set loggé un jour de TSB très négatif sous-estime le vrai 1RM
-    // (fatigue neuromusculaire) — c'est une observation BRUITÉE, pas une
-    // vraie régression. On gonfle R quand TSB < -15 au moment du set, ce
-    // qui dit au filtre « ne crois pas trop cette contre-performance ».
-    // Désactivable via opts.fatigueAdjust = false. Mémoïsé par jour (le
-    // TSB ne bouge pas dans la journée à notre granularité).
-    const fatigueAdjust = opts.fatigueAdjust !== false &&
-      typeof window !== 'undefined' && window.Banister &&
-      typeof window.Banister.computeAll === 'function';
-    const tsbByDay = {};
-    function fatigueFactor(t) {
-      if (!fatigueAdjust) return 1;
-      const day = Math.floor(t / 86400000);
-      if (tsbByDay[day] == null) {
-        tsbByDay[day] = window.Banister.computeAll(history, t).tsb;
-      }
-      const tsb = tsbByDay[day];
-      if (!(tsb < -15)) return 1;
-      // TSB -15 → ×1 ; -35 → ×2 ; cap ×2.5.
-      return 1 + Math.min(1.5, (-tsb - 15) / 20);
-    }
-
-    const obs = [];
+    // Une observation par jour : le meilleur e1RM de la journée. Les séries
+    // d'une même séance ne sont pas des mesures indépendantes.
+    const byDay = {};
     for (const h of history) {
       if (h && (h.kind === 'snack' || h.kind === 'external')) continue;
       const t = Date.parse(h.date || '');
       if (Number.isNaN(t)) continue;
-      const rpe = h.rpe;
+      const day = Math.floor(t / 86400000);
       for (const s of (h.sets || [])) {
         if (s.exoId !== exoId) continue;
         if (!s.weight || !s.reps) continue;
-        const y = epleyAdjusted(s.weight, s.reps, rpe);
+        const rir = rirOf(s, h);
+        const y = setE1rm(s.weight, s.reps, rir);
         if (y == null) continue;
-        const R = observationVariance(s.reps, rpe) * fatigueFactor(t);
-        obs.push({ t, y, R });
+        if (!byDay[day] || y > byDay[day].y) {
+          byDay[day] = { t, y, R: observationVariance(+s.reps + rir, 10 - rir) };
+        }
       }
     }
+    const obs = Object.values(byDay);
     if (obs.length === 0) return null;
     obs.sort((a, b) => a.t - b.t);
-    let state = initialState(obs[0].y, obs[0].t);
-    state = update(state, obs[0].y, obs[0].R);  // premier update consume le seed
+    let state = initialState(obs[0].y, obs[0].t, obs[0].R);
     for (let i = 1; i < obs.length; i++) {
       const dtDays = (obs[i].t - state.lastT) / 86400000;
       state = predict(state, dtDays, qScale);
@@ -296,7 +289,8 @@
     const beta = state.betaClipped != null ? state.betaClipped : state.beta;
     const mu = state.mu + beta * dt;
     // Var(μ_t+dt) = Pmu + 2*dt*Pmb + dt²*Pb + Q_μ*dt
-    const variance = state.Pmu + 2 * dt * state.Pmb + dt * dt * state.Pb + Q_MU * dt;
+    const qs = state.qScale != null ? state.qScale : 1.0;
+    const variance = state.Pmu + 2 * dt * state.Pmb + dt * dt * state.Pb + Q_MU * qs * dt;
     const sigma = Math.sqrt(Math.max(0, variance));
     return {
       mu, sigma,
@@ -336,10 +330,11 @@
     // Predict au moment T du set (dt depuis le dernier observé).
     const t = Date.parse(set.date || new Date().toISOString());
     const dt = Math.max(0, (t - stateBefore.lastT) / 86400000);
-    const pred = predict(stateBefore, dt);
-    const observed = epleyAdjusted(set.weight, set.reps, set.rpe || (history.slice(-1)[0] || {}).rpe);
+    const pred = predict(stateBefore, dt, stateBefore.qScale);
+    const rir = rirOf(set, null);
+    const observed = setE1rm(set.weight, set.reps, rir);
     if (observed == null) return { isAnomaly: false };
-    const R = observationVariance(set.reps, set.rpe);
+    const R = observationVariance(+set.reps + rir, 10 - rir);
     const variance = pred.Pmu + R;
     const sigma = Math.sqrt(Math.max(1, variance));
     const z = (observed - pred.mu) / sigma;
@@ -412,9 +407,9 @@
    * principe de variation (Israetel, Schoenfeld 2016 sur la variation).
    * ----------------------------------------------------------- */
   function detectPlateau(state) {
-    if (!state || state.n < 10 || !state.firstT) return { plateau: false };
+    if (!state || state.n < 6 || !state.firstT) return { plateau: false };
     const spanDays = (state.lastT - state.firstT) / 86400000;
-    if (spanDays < 28) return { plateau: false };
+    if (spanDays < 21) return { plateau: false };
     const betaPerDay = state.betaClipped != null ? state.betaClipped : state.beta;
     const betaPerWeek = betaPerDay * 7;
     if (Math.abs(betaPerWeek) >= 0.35) return { plateau: false };
@@ -437,7 +432,7 @@
   window.Bayesian = {
     Q_MU, Q_BETA,
     observationVariance,
-    epleyAdjusted,
+    epleyAdjusted, setE1rm,
     predict, update,
     initialState,
     computeState, computeAllStates,

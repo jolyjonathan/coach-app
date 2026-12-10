@@ -837,15 +837,15 @@
     <div class="seg-pane" id="paneCharge" role="tabpanel" aria-labelledby="tabCharge">
       <!-- Charge & récupération (Banister fitness-fatigue model) -->
       <div class="card hide" id="banisterCard">
-        <h2 style="margin-bottom:6px">⚡ Charge &amp; récupération</h2>
+        <h2 style="margin-bottom:6px">⚡ Charge des séances</h2>
         <p class="mut" style="font-size:12px;margin:0 0 10px;line-height:1.5">
-          Modèle Banister : fitness (CTL, base 42j) vs fatigue (ATL, base 7j).
-          TSB = différence — indique si tu es frais ou en surcharge.
+          Charge sRPE sur 28 jours, à titre descriptif.
         </p>
         <div id="banisterBody"></div>
       </div>
-      <!-- Programmation niveau 2 (Israetel + Issurin) -->
-      <div class="card hide" id="programmingCard">
+      <!-- Programmation niveau 2 (Israetel + Issurin) : masquée, le volume
+           par muscle de la spec 001 la remplace -->
+      <div class="card hide" id="programmingCard" data-feature="autoPeriodization">
         <h2 style="margin-bottom:6px">🧬 Programmation</h2>
         <p class="mut" style="font-size:12px;margin:0 0 10px;line-height:1.5">
           Volume hebdo, équilibre push/pull/squat/hinge, type de réponse, et bloc en cours.
@@ -854,9 +854,9 @@
       </div>
       <!-- Weekly volume per muscle group -->
       <div class="card">
-        <h2>🎯 Volume cette semaine</h2>
+        <h2>🎯 Volume par muscle</h2>
         <p class="mut" style="margin:-4px 0 10px;font-size:12px">
-          Séries productives par groupe sur 7 jours (cible hypertrophie : 10-20).
+          Séries dures sur 7 jours glissants (direct 1, indirect 0,5 ; plage 10 à 20).
         </p>
         <div id="volumeList"><p class="mut">Pas encore de données.</p></div>
       </div>
@@ -1009,17 +1009,6 @@
       <p class="mut" id="timerHint">Quand l'alarme sonne, appuie vite sur STOP.</p>
       <button id="timerStop" class="ko w-full" style="padding:18px;font-size:18px">STOP</button>
       <button id="timerSkip" class="sec w-full mt8">Passer</button>
-    </div>
-  </section>
-
-  <!-- TAP TEST -->
-  <section id="viewTap" class="hide">
-    <div class="card center">
-      <h2>⚡ Mini-test fatigue</h2>
-      <p class="mut">Tape <b>3 fois</b> le plus vite possible sur la pastille quand elle devient orange.</p>
-      <button id="tapZone" type="button" class="tap-zone" aria-describedby="tapStatus">Prêt…</button>
-      <p class="mut" id="tapStatus">Attends le signal</p>
-      <button id="tapSkip" class="sec w-full mt8">Passer</button>
     </div>
   </section>
 
@@ -1180,6 +1169,7 @@
 <script src="/static/rehab.js"></script>
 <script src="/static/snacks.js"></script>
 <script src="/static/programming.js"></script>
+<script src="/static/hypertrophy.js"></script>
 <script src="/static/bayesian.js"></script>
 <script src="/static/banister.js"></script>
 <script src="/static/science.js"></script>

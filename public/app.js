@@ -500,7 +500,7 @@ function activateYouTubePlaceholder() {
 
 /* =================== VIEW ROUTING =================== */
 const ALL_VIEWS = ['viewAuth','viewEnroll2FA','viewConsent','viewOnboarding','viewHome','viewSession','viewQuestion',
-                   'viewHistory','viewTimer','viewTap','viewGuide','viewExerciseDetail','viewInsights',
+                   'viewHistory','viewTimer','viewGuide','viewExerciseDetail','viewInsights',
                    'viewTrends','viewCoach'];
 
 // Map view id → page title fragment. Used to keep document.title in sync
@@ -518,7 +518,6 @@ const VIEW_TITLES = {
   viewQuestion:       'Bilan',
   viewHistory:        'Historique',
   viewTimer:          'Repos',
-  viewTap:            'Tap test',
   viewGuide:          'Guide',
   viewExerciseDetail: 'Exercice',
 };
@@ -3085,26 +3084,16 @@ function baseSetRep(p) {
   const isHyper = p.goals.includes('hypertrophie');
   const isEndu = p.goals.includes('endurance') || p.goals.includes('perte_gras');
   if (isForce && !isEndu) return { sets: 4, reps: 5, rest: 120 };
-  if (isHyper) return { sets: 4, reps: 10, rest: 75 };
+  if (isHyper) return { sets: 4, reps: 10, rest: 90 };
   if (isEndu) return { sets: 3, reps: 15, rest: 45 };
-  return { sets: 3, reps: 10, rest: 60 };
+  return { sets: 3, reps: 10, rest: 90 };
 }
 
+// Spec 001 (E7, E15) : ni le TSB ni les données physio ne modifient la
+// séance. Seule la forme déclarée par l'utilisateur ajuste séries et repos.
 function modFromForm() {
-  // Source effective de la forme : composite Banister si données physio
-  // récentes (Banister.readiness avec hasPhysio === true), sinon le
-  // formScore déclaratif. Le composite intègre HRV/sommeil/FC repos +
-  // TSB + formScore. Cette substitution est invisible pour l'utilisateur
-  // sans wearable — modFromForm garde son comportement legacy.
-  let f = S.formScore;
-  let source = 'declarative';
-  if (window.Banister && S.body && Array.isArray(S.body.physio) && S.body.physio.length > 0) {
-    const r = window.Banister.readiness(S.history, S.body.physio, S.formScore);
-    if (r && r.hasPhysio) {
-      f = r.score;
-      source = 'composite';
-    }
-  }
+  const f = S.formScore;
+  const source = 'declarative';
   let setDelta = 0, repDelta = 0, restDelta = 0, loadBumpKg = 0;
   if (f >= 80) { setDelta = 1; repDelta = 1; loadBumpKg = 0.25; }
   else if (f >= 65) { repDelta = 1; loadBumpKg = 0.1; }
@@ -3128,25 +3117,13 @@ function findLastExo(exoId) {
   return null;
 }
 
-// Returns {weight, reason}. Progressive overload: if last time completed all reps
-// easily (RPE <=7, no miss) → +2.5kg. If struggled (RPE >=9 or missed reps) → -2.5kg
-// or stay. Otherwise maintain.
-// estimate1RM — Epley formula: 1RM = w * (1 + r/30). Reliable for r in 1..10.
-// Above 10 reps the formula overestimates badly — we cap reps at 10 and return
-// the conservative estimate, with a flag the UI can use to mark it as "rough".
-// Returns { weight, formula, reliable }. weight is null for invalid input.
-function estimate1RM(weight, reps) {
-  const w = +weight, r = +reps;
-  if (!isFinite(w) || w <= 0 || !isFinite(r) || r < 1) {
-    return { weight: null, formula: 'epley', reliable: false };
-  }
-  const cappedReps = Math.min(r, 10);
-  const oneRM = w * (1 + cappedReps / 30);
-  return {
-    weight: Math.round(oneRM * 2) / 2, // round to 0.5kg
-    formula: 'epley',
-    reliable: r <= 10,
-  };
+// estimate1RM — Mayhew par défaut, Epley en repli (profil), sur reps + RIR.
+// Au-delà de 10 répétitions effectives, la série n'entre pas dans l'e1RM.
+function estimate1RM(weight, reps, rir) {
+  const formula = (S && S.profile && S.profile.e1rmFormula === 'epley') ? 'epley' : 'mayhew';
+  const v = window.Hypertrophy ? window.Hypertrophy.e1rm(weight, reps, rir, formula) : null;
+  if (v == null) return { weight: null, formula, reliable: false };
+  return { weight: Math.round(v * 2) / 2, formula, reliable: true };
 }
 
 /* =================== PLATEAU DETECTION ===================
@@ -3159,54 +3136,31 @@ function estimate1RM(weight, reps) {
  * compte avant d'avoir perdu plusieurs semaines de momentum. La carte
  * d'alerte sur la home rend ce pattern visible.
  */
+// Spec 001 (E6, CA6) : plateau = pente de l'e1RM (meilleur du jour) nulle
+// ou quasi nulle sur 3 à 4 semaines.
 function detectPlateaus(history, opts) {
   opts = opts || {};
-  const weeksWindow = opts.weeksWindow || 6;
-  const minSets    = opts.minSets    || 3;
-  const now = Date.now();
-  const cutoff = now - weeksWindow * 7 * 86400000;
-
-  const byExo = {};
+  const H = window.Hypertrophy;
+  if (!H) return [];
+  const now = opts.now || Date.now();
+  const ids = new Set();
   for (const h of (history || [])) {
-    if (h && (h.kind === 'snack' || h.kind === 'external')) continue;
-    const t = Date.parse(h.date || '');
-    if (Number.isNaN(t)) continue;
-    for (const s of (h.sets || [])) {
-      if (!s.exoId || !s.weight || !s.reps) continue;
-      const est = estimate1RM(s.weight, s.reps);
-      if (est.weight == null) continue;
-      byExo[s.exoId] = byExo[s.exoId] || [];
-      byExo[s.exoId].push({ t, est: est.weight });
-    }
+    for (const s of ((h && h.sets) || [])) if (s.exoId && s.weight) ids.add(s.exoId);
   }
-
   const out = [];
-  for (const exoId of Object.keys(byExo)) {
-    const points = byExo[exoId];
-    if (points.length < minSets) continue;
-    points.sort((a, b) => a.t - b.t);
-    const recent = points.filter(p => p.t >= cutoff);
-    const older  = points.filter(p => p.t <  cutoff);
-    // Besoin d'historique avant la fenêtre pour comparer (sinon c'est un
-    // exo récemment ajouté, pas un plateau).
-    if (recent.length < 2 || older.length === 0) continue;
-    const recentMax = Math.max.apply(null, recent.map(p => p.est));
-    const olderMax  = Math.max.apply(null, older.map(p => p.est));
-    if (recentMax <= olderMax) {
-      // Date du dernier set qui a égalé olderMax = jalon de la dernière progression.
-      const lastImpT = older
-        .filter(p => p.est >= olderMax)
-        .reduce(function (m, p) { return Math.max(m, p.t); }, 0);
-      const daysSince = Math.floor((now - lastImpT) / 86400000);
-      const lib = EX_BY_ID[exoId];
-      out.push({
-        exoId,
-        name: (lib && lib.n) || exoId,
-        bestEst: olderMax,
-        daysSince,
-      });
-    }
-  }
+  ids.forEach(exoId => {
+    const points = H.dailyBestE1rm(history, exoId);
+    const p = H.plateau(points, now);
+    if (!p.plateau) return;
+    const lib = EX_BY_ID[exoId];
+    out.push({
+      exoId,
+      name: (lib && lib.n) || exoId,
+      bestEst: Math.round(Math.max.apply(null, points.map(x => x.e1rm)) * 2) / 2,
+      daysSince: p.weeks * 7,
+      kgPerWeek: p.kgPerWeek,
+    });
+  });
   out.sort((a, b) => b.daysSince - a.daysSince);
   return out;
 }
@@ -3248,7 +3202,7 @@ function best1RMFor(history, exoId) {
   for (const h of history) {
     for (const s of (h.sets || [])) {
       if (s.exoId !== exoId) continue;
-      const est = estimate1RM(s.weight, s.reps);
+      const est = estimate1RM(s.weight, s.reps, s.rir != null ? s.rir : h.rir);
       if (est.weight != null && (best == null || est.weight > best)) {
         best = est.weight;
       }
@@ -3288,71 +3242,29 @@ function warmupSets(exoId, workingWeight) {
   return out;
 }
 
-function progressiveWeight(exoId, targetReps, mod) {
-  const prev = findLastExo(exoId);
-  if (!prev) return { weight: null, reason: 'Démarre léger — on calibrera dès la prochaine.' };
-  // Find the full history record for this set.
-  let prevRpe = null, prevCompleted = null;
-  for (let i = S.history.length - 1; i >= 0; i--) {
-    const h = S.history[i];
-    const match = (h.sets || []).filter(s => s.exoId === exoId);
-    if (match.length) {
-      prevRpe = h.rpe;
-      const avgReps = match.reduce((a, s) => a + (s.reps || 0), 0) / match.length;
-      prevCompleted = avgReps >= targetReps * 0.95;
-      break;
+// Spec 001 (E5, CA5) : double progression. Haut de plage atteint sur toutes
+// les séries de travail → +2,5 % arrondi au pas du matériel ; sinon même
+// charge et une répétition de plus visée.
+function loadStepFor(exoId) {
+  const e = EX_BY_ID[exoId];
+  if (e && e.gear.includes('halteres') && !e.gear.includes('barre')) return 2;
+  return 2.5;
+}
+
+function progressiveWeight(exoId) {
+  const H = window.Hypertrophy;
+  const last = H.lastSessionSets(S.history, exoId);
+  const p = H.doubleProgression(exoId, last, { step: loadStepFor(exoId) });
+  let w = p.weight;
+  let reason = p.reason;
+  if (w != null) {
+    const capped = capWeight(exoId, w);
+    if (capped != null && capped < w) {
+      reason += ` (plafonné à ${capped} kg selon ton matériel)`;
+      w = capped;
     }
   }
-  let bump = mod.loadBumpKg;
-  let reason;
-  // Pas de step fixe à +2.5kg : on adapte au type de réponse détecté
-  // (fast/moderate/slow/regressing). Permet aux progresseurs lents de
-  // micro-progresser et aux rapides de garder un rythme soutenu.
-  // On n'utilise loadStepForResponder QUE si confidence === 'high' (≥ 8 sem
-  // de couverture) — pour ne pas adapter les charges réelles sur une
-  // estimation potentiellement bruyante. En low confidence, on retombe
-  // sur le step modéré standard (1.25 kg).
-  const responder = (typeof window !== 'undefined' && window.Programming
-    && S.history && S.history.length >= 4)
-    ? window.Programming.classifyResponder(S.history, { halfLifeDays: keyLiftHalfLifeFor() })
-    : { type: 'moderate', confidence: 'unknown' };
-  const useResponderStep = responder.confidence === 'high';
-  const step = (useResponderStep && window.Programming && window.Programming.loadStepForResponder)
-    ? window.Programming.loadStepForResponder(responder.type)
-    : 1.25;
-  if (prevCompleted && prevRpe != null && prevRpe <= 7) {
-    bump += step;
-    reason = step > 0
-      ? `Dernière fois RPE ${prevRpe}, séries bouclées → +${step}kg`
-      : `Dernière fois RPE ${prevRpe}, mais en phase de récup → charge maintenue`;
-  } else if (prevRpe != null && prevRpe >= 9) {
-    bump -= step > 0 ? step : 2.5;
-    reason = `Dernière fois RPE ${prevRpe} (dur) → -${step > 0 ? step : 2.5}kg, on consolide`;
-  } else if (prevCompleted === false) {
-    reason = `Dernière fois reps non bouclées → on garde la charge`;
-  } else {
-    reason = `Charge identique — on valide la technique`;
-  }
-  // Bloc Issurin : multiplicateur d'intensité applique sur la charge cible.
-  // Réalisation +15% / Deload -30% / etc. Appliqué après le bump pour que
-  // l'effet de phase domine quand actif.
-  if (FEATURES.autoPeriodization && S.macrocycle && window.Programming) {
-    const block = window.Programming.blockMods(S.macrocycle, S.history);
-    if (block.intMod !== 0) {
-      const adj = (prev.weight || 0) * block.intMod;
-      bump += adj;
-      const sign = adj >= 0 ? '+' : '';
-      reason += ` · phase ${block.phaseLabel.toLowerCase()} (${sign}${adj.toFixed(1)}kg)`;
-    }
-  }
-  let w = Math.round(((prev.weight || 0) + bump) * 2) / 2; // round to 0.5kg
-  w = Math.max(0, w);
-  const capped = capWeight(exoId, w);
-  if (capped != null && capped < w) {
-    reason += ` (plafonné à ${capped}kg selon ton matériel)`;
-    w = capped;
-  }
-  return { weight: w, reason };
+  return { weight: w, reps: p.reps, range: p.range, rir: H.rirTarget(exoId), reason };
 }
 
 /* =================== GAMIFICATION ENGINE ===================
@@ -3488,14 +3400,14 @@ function doSwap(newExoId) {
     ? Math.max(20, Math.round((base.reps + mod.repDelta) * 2))
     : Math.max(5, base.reps + mod.repDelta);
   const rest = old.rest;
-  let weight = null, reason = null;
+  let weight = null, reason = null, range = null, rir = null, targetReps = reps;
   if (!isTimed && supportsWeight(e.id)) {
-    const pw = progressiveWeight(e.id, reps, mod);
-    weight = pw.weight; reason = pw.reason;
+    const pw = progressiveWeight(e.id);
+    weight = pw.weight; reason = pw.reason; range = pw.range; rir = pw.rir; targetReps = pw.reps;
   } else if (isTimed) {
     reason = `Tenue ${reps}s — concentre-toi sur l'alignement`;
   }
-  s.exos[swapCtx.exoIdx] = { id: e.id, name: e.n, sets, reps, rest, timed: isTimed, weight, reason };
+  s.exos[swapCtx.exoIdx] = { id: e.id, name: e.n, sets, reps: targetReps, range, rir, rest, timed: isTimed, weight, reason };
   queueSave();
   closeSwapModal();
   renderNext();
@@ -3714,15 +3626,18 @@ function generateSession() {
       : Math.max(5, base.reps + repDelta);
     let rest = Math.max(20, base.rest + restDelta);
     if (rest > restCap) rest = restCap;
-    let weight = null, reason = null;
+    let weight = null, reason = null, range = null, rir = null, targetReps = reps;
     if (!isTimed && supportsWeight(e.id)) {
-      const pw = progressiveWeight(e.id, reps, mod);
+      const pw = progressiveWeight(e.id);
       weight = pw.weight;
       reason = pw.reason;
+      range = pw.range;
+      rir = pw.rir;
+      targetReps = pw.reps;
     } else if (isTimed) {
       reason = `Tenue ${reps}s — concentre-toi sur l'alignement`;
     }
-    return { id: e.id, name: e.n, sets, reps, rest, timed: isTimed, weight, reason };
+    return { id: e.id, name: e.n, sets, reps: targetReps, range, rir, rest, timed: isTimed, weight, reason };
   });
 
   return {
@@ -3935,9 +3850,28 @@ function openHome() {
   // s'ancrent sur #nextSessionBox, donc elles restent sur l'accueil. Les
   // cartes d'analyse (volume, heatmap, Banister, programmation, mini charts,
   // ajustements) sont rendues par openTrends() / openCoach().
+  renderPrudenceHint();
   renderDeloadHint();
   renderPlateauHint();
   renderPausedSessionHint();
+}
+
+// Spec 001 (E15, CA15) : après une nuit courte ou une FC de repos haute, un
+// message de prudence. La séance proposée reste exactement la même.
+function renderPrudenceHint() {
+  const box = document.getElementById('nextSessionBox');
+  if (!box || !window.Hypertrophy) return;
+  const prior = document.getElementById('prudenceHint');
+  if (prior) prior.remove();
+  const physio = (S.body && Array.isArray(S.body.physio)) ? S.body.physio : [];
+  const p = window.Hypertrophy.prudence(physio);
+  if (!p) return;
+  const hint = document.createElement('div');
+  hint.id = 'prudenceHint';
+  hint.className = 'deload-hint';
+  hint.setAttribute('role', 'status');
+  hint.innerHTML = `🌙 <strong>Prudence</strong> : ${escapeHtml(p.reasons.join(' et '))}. La séance reste la même ; écoute tes sensations et garde de la marge sur les dernières séries.`;
+  box.parentNode.insertBefore(hint, box);
 }
 
 // shouldDeload — flags overreach when the trailing form trend has dropped
@@ -4000,7 +3934,23 @@ function shouldDeload(history, nowMs) {
       };
     }
   }
-  return { deload: false, reason: '' };
+  return deloadByCalendar(history, now);
+}
+
+// Spec 001 (E17) : deload mixte. En plus des signaux ci-dessus, une semaine
+// allégée est suggérée toutes les 4 à 8 semaines (6 par défaut) depuis le
+// dernier deload déclaré, ou depuis la première séance.
+function deloadByCalendar(history, now) {
+  if (!window.Hypertrophy) return { deload: false, reason: '' };
+  const p = (typeof S !== 'undefined' && S && S.profile) || {};
+  const every = +p.deloadEveryWeeks || 6;
+  const d = window.Hypertrophy.deloadDue(history, p.lastDeload, now, { everyWeeks: every });
+  if (!d.due) return { deload: false, reason: '' };
+  return {
+    deload: true,
+    calendar: true,
+    reason: `${d.weeks} semaines depuis ${p.lastDeload ? 'ton dernier deload' : 'ta première séance'} (rythme réglé à ${d.every}). Une semaine allégée : environ −40 % de séries, charges conservées.`,
+  };
 }
 
 // computeHeatmap — build a {ISO date → intensity 0..4} map from history.
@@ -4045,8 +3995,16 @@ function renderDeloadHint() {
   const hint = document.createElement('div');
   hint.id = 'deloadHint';
   hint.className = 'deload-hint';
-  hint.innerHTML = `🛑 <strong>Deload conseillé</strong><br>${escapeHtml(verdict.reason)}`;
+  hint.innerHTML = `🛑 <strong>Deload conseillé</strong><br>${escapeHtml(verdict.reason)}
+    <div style="margin-top:8px"><button type="button" class="sec" id="deloadDoneBtn">J'ai fait ma semaine de deload</button></div>`;
   box.parentNode.insertBefore(hint, box);
+  hint.querySelector('#deloadDoneBtn').addEventListener('click', () => {
+    if (!S.profile) return;
+    S.profile.lastDeload = new Date().toISOString();
+    queueSave();
+    hint.remove();
+    showToast('Deload noté', { variant: 'success', message: 'Le prochain rappel viendra dans ' + (+S.profile.deloadEveryWeeks || 6) + ' semaines, sauf signaux de fatigue.' });
+  });
 }
 
 /* =================== CARTE BANISTER (niveau 4) ===================
@@ -4058,107 +4016,59 @@ function renderDeloadHint() {
  * La card ne s'affiche que si l'utilisateur a au moins 2 semaines
  * d'historique — sinon les calculs Banister n'ont pas de sens.
  */
+// Spec 001 (E7) : graphique descriptif de la charge sRPE (RPE × durée), sans
+// aucune décision. Barres quotidiennes sur 28 jours, charge des 7 derniers
+// jours contre la moyenne hebdomadaire des 28 derniers.
 function renderBanisterCard() {
   const card = document.getElementById('banisterCard');
   const body = document.getElementById('banisterBody');
-  if (!card || !body || !window.Banister) return;
-  const histLen = (S.history || []).length;
-  if (histLen < 5) {
+  if (!card || !body || !window.Hypertrophy) return;
+  const hist = (S.history || []).filter(h => h && h.kind !== 'snack');
+  if (hist.length < 2) {
     card.classList.add('hide');
     return;
   }
   card.classList.remove('hide');
-
-  const B = window.Banister;
-  ensureBodyState();
-  const now = B.computeAll(S.history);
-  const reco = B.recommendation(now.tsb);
-  const readiness = B.readiness(S.history, S.body.physio, S.formScore);
-
-  // Trajectoire 42 jours, pas de 1 jour pour avoir un graph fluide.
-  const traj = B.trajectory(S.history, 42, 1);
-
-  // ---- Mini-graph SVG : CTL en accent, ATL en gris, TSB en accent translucide ----
-  const W = 320, H = 90, PAD = 8;
-  const allVals = traj.flatMap(p => [p.ctl, p.atl, p.tsb]);
-  const minY = Math.min.apply(null, allVals);
-  const maxY = Math.max.apply(null, allVals);
-  const range = Math.max(1, maxY - minY);
-  function px(p, key) {
-    const x = PAD + (W - 2 * PAD) * (1 - p.daysAgo / 42);
-    const y = PAD + (H - 2 * PAD) * (1 - (p[key] - minY) / range);
-    return [x, y];
+  const DAYMS = 86400000;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = [];
+  for (let i = 27; i >= 0; i--) days.push({ t: today.getTime() - i * DAYMS, load: 0 });
+  for (const h of hist) {
+    const t = Date.parse(h.date || '');
+    const rpe = +h.rpe, dur = +h.durationMin;
+    if (Number.isNaN(t) || !(rpe > 0) || !(dur > 0)) continue;
+    const d = new Date(t); d.setHours(0, 0, 0, 0);
+    const slot = days.find(x => x.t === d.getTime());
+    if (slot) slot.load += rpe * dur;
   }
-  const path = (key) => traj.map((p, i) => {
-    const [x, y] = px(p, key);
-    return (i === 0 ? 'M' : 'L') + x.toFixed(1) + ' ' + y.toFixed(1);
-  }).join(' ');
-  // Ligne zéro pour le TSB.
-  const zeroY = PAD + (H - 2 * PAD) * (1 - (0 - minY) / range);
-
-  // ---- Top numbers ----
-  const fmt = (n) => (n >= 0 ? '+' : '') + n.toFixed(1);
-  const tsbColor = reco.level === 'overload' ? 'var(--danger,#FF6B6B)'
-                 : reco.level === 'fatigued' ? 'var(--warn,#F2C457)'
-                 : reco.level === 'peak' ? 'var(--accent)'
-                 : reco.level === 'fresh' ? 'var(--success,#5DD4A4)'
-                 : 'var(--fg)';
-
-  const readinessHtml = readiness.hasPhysio
-    ? `<div style="margin:10px 0;padding:8px 10px;background:var(--bg2);border-radius:6px;font-size:13px">
-         <div style="display:flex;justify-content:space-between;align-items:center">
-           <strong>💗 Readiness composite : <span style="font-size:18px;color:${
-             readiness.score >= 65 ? 'var(--success,#5DD4A4)' :
-             readiness.score >= 40 ? 'var(--fg)' :
-             'var(--danger,#FF6B6B)'}">${readiness.score}/100</span></strong>
-           <span class="mut" style="font-size:11px">${escapeHtml(readiness.source)}</span>
-         </div>
-         <div style="font-size:11px;margin-top:4px;line-height:1.5">
-           HRV ${fmt(readiness.breakdown.hrv)} · Sommeil ${fmt(readiness.breakdown.sleep)}
-           · FC repos ${fmt(readiness.breakdown.rhr)} · TSB ${fmt(readiness.breakdown.tsb)}
-           · Forme ${fmt(readiness.breakdown.declarative)}
-         </div>
-       </div>`
-    : `<div style="margin:10px 0;padding:8px 10px;background:var(--bg2);border-radius:6px;font-size:12px;line-height:1.5">
-         <strong>Readiness ${readiness.score.toFixed(0)}/100</strong>
-         <span class="mut">— basé sur TSB et formScore déclaratif uniquement.</span><br>
-         <span class="mut">Logger HRV / sommeil / FC repos pour un score objectif.</span>
-       </div>`;
-
+  const loads = window.Hypertrophy.srpeLoads(hist);
+  const W = 320, H = 80, PAD = 6;
+  const max = Math.max(1, ...days.map(d => d.load));
+  const bw = (W - 2 * PAD) / days.length;
+  const bars = days.map((d, i) => {
+    const h = (H - 2 * PAD) * d.load / max;
+    const recent = i >= days.length - 7;
+    return `<rect x="${(PAD + i * bw + 1).toFixed(1)}" y="${(H - PAD - h).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${h.toFixed(1)}" fill="${recent ? 'var(--accent)' : 'var(--mut)'}" opacity="${recent ? 1 : 0.5}"/>`;
+  }).join('');
   body.innerHTML = `
     <div style="display:flex;justify-content:space-around;text-align:center;margin-bottom:8px">
       <div>
-        <div class="mut" style="font-size:11px;text-transform:uppercase;letter-spacing:.5px">Fitness</div>
-        <div style="font-size:20px;font-weight:600">${now.ctl.toFixed(1)}</div>
+        <div class="mut" style="font-size:11px;text-transform:uppercase;letter-spacing:.5px">7 derniers jours</div>
+        <div style="font-size:20px;font-weight:600">${loads.acute7}</div>
       </div>
       <div>
-        <div class="mut" style="font-size:11px;text-transform:uppercase;letter-spacing:.5px">Fatigue</div>
-        <div style="font-size:20px;font-weight:600">${now.atl.toFixed(1)}</div>
-      </div>
-      <div>
-        <div class="mut" style="font-size:11px;text-transform:uppercase;letter-spacing:.5px">TSB</div>
-        <div style="font-size:20px;font-weight:600;color:${tsbColor}">${fmt(now.tsb)}</div>
+        <div class="mut" style="font-size:11px;text-transform:uppercase;letter-spacing:.5px">Moyenne hebdo 28 j</div>
+        <div style="font-size:20px;font-weight:600">${loads.chronicWeekly28}</div>
       </div>
     </div>
-    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block">
-      <line x1="${PAD}" y1="${zeroY.toFixed(1)}" x2="${W - PAD}" y2="${zeroY.toFixed(1)}"
-            stroke="var(--line)" stroke-width="0.5" stroke-dasharray="2,3"/>
-      <path d="${path('ctl')}" stroke="var(--accent)" stroke-width="1.5" fill="none"/>
-      <path d="${path('atl')}" stroke="var(--mut)" stroke-width="1.2" fill="none" opacity="0.7"/>
-      <path d="${path('tsb')}" stroke="var(--blue,#7BA1FF)" stroke-width="1.2" fill="none" stroke-dasharray="3,2"/>
-      <text x="${PAD}" y="${H - 1}" font-size="9" fill="var(--mut)">42j</text>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block" role="img" aria-label="Charge sRPE quotidienne sur 28 jours">
+      ${bars}
+      <text x="${PAD}" y="${H - 1}" font-size="9" fill="var(--mut)">28 j</text>
       <text x="${W - PAD}" y="${H - 1}" font-size="9" fill="var(--mut)" text-anchor="end">aujourd'hui</text>
     </svg>
-    <p class="mut" style="font-size:11px;margin:2px 0 0;line-height:1.4">
-      Accent = fitness (CTL) · gris = fatigue (ATL) · pointillé bleu = TSB.
-    </p>
-    <div style="margin-top:10px;padding:8px 10px;border-left:3px solid ${tsbColor};
-                background:var(--bg2);border-radius:4px;font-size:13px;line-height:1.5">
-      <strong>${escapeHtml(reco.label)}.</strong>
-      ${escapeHtml(reco.advice)}
-    </div>
-    ${readinessHtml}
-    ${renderLoadRiskBlock(reco)}`;
+    <p class="mut" style="font-size:11px;margin:4px 0 0;line-height:1.4">
+      Charge d'une séance = RPE de séance × durée en minutes. Lecture seule : ce graphique ne modifie ni les charges ni les séances.
+    </p>`;
 }
 
 /* =================== MODEL CACHE (audit modularité, action 2) ===================
@@ -4191,143 +4101,6 @@ const ModelCache = (() => {
   }
   return { kalmanState };
 })();
-
-/* =================== CHARGE & RISQUE (Foster / Gabbett / tapering) ===================
- * Bloc complémentaire de la carte Banister :
- *   - monotonie & strain (Foster 1998 — même papier que le session-RPE)
- *   - ACWR (Gabbett 2016, présenté avec son caveat — Impellizzeri 2020)
- *   - fenêtre de test 1RM projetée (tapering Banister)
- *   - verdict deload fusionné (Science.deloadAdvisor) qui croise TSB,
- *     dérive Kalman, Hooper, monotonie et ACWR
- *   - mention de la calibration τ personnalisée quand elle est active
- * Respecte l'opt-out art. 22 : les RECOMMANDATIONS (deload, fenêtre de
- * test) sont masquées si l'utilisateur a refusé les décisions
- * algorithmiques ; les métriques descriptives restent affichées.
- */
-function renderLoadRiskBlock(reco) {
-  const B = window.Banister;
-  if (!B || typeof B.monotony !== 'function') return '';
-  const mono = B.monotony(S.history);
-  const ac = typeof B.acwr === 'function' ? B.acwr(S.history) : null;
-  if (!mono && !ac) return '';
-
-  const rows = [];
-  if (mono) {
-    const mColor = mono.level === 'high' ? 'var(--danger,#FF6B6B)'
-                 : mono.level === 'moderate' ? 'var(--warn,#F2C457)'
-                 : 'var(--success,#5DD4A4)';
-    rows.push(`<div style="display:flex;justify-content:space-between;gap:8px">
-      <span>Monotonie <span class="mut" style="font-size:10px">(Foster 1998)</span></span>
-      <strong style="color:${mColor}">${mono.monotony}</strong>
-    </div>
-    <div style="display:flex;justify-content:space-between;gap:8px">
-      <span>Strain hebdo</span><strong>${mono.strain}</strong>
-    </div>`);
-    if (mono.level !== 'ok') {
-      rows.push(`<div class="mut" style="font-size:11px;line-height:1.4">${escapeHtml(mono.advice)}</div>`);
-    }
-  }
-  if (ac) {
-    const aColor = ac.zone === 'danger' ? 'var(--danger,#FF6B6B)'
-                 : ac.zone === 'caution' ? 'var(--warn,#F2C457)'
-                 : ac.zone === 'optimal' ? 'var(--success,#5DD4A4)'
-                 : 'var(--mut)';
-    rows.push(`<div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px">
-      <span>ACWR <span class="mut" style="font-size:10px">(Gabbett 2016)</span></span>
-      <strong style="color:${aColor}">${ac.ratio}</strong>
-    </div>`);
-    if (ac.zone !== 'optimal') {
-      rows.push(`<div class="mut" style="font-size:11px;line-height:1.4">${escapeHtml(ac.advice)}</div>`);
-    }
-    rows.push(`<div class="mut" style="font-size:10px;line-height:1.3;opacity:.8">${escapeHtml(ac.caveat)}</div>`);
-  }
-
-  // Calibration τ personnalisée — transparence sur la science qui tourne.
-  const calib = typeof B.getCalibration === 'function' ? B.getCalibration(S.history) : null;
-  const calibHtml = (calib && calib.calibrated)
-    ? `<div class="mut" style="font-size:10px;margin-top:4px">
-         Constantes Banister calibrées sur TES données : τ ${calib.tauFitness}/${calib.tauFatigue}j
-         (corrélation ${calib.r} vs ${calib.rDefault} en standard, n=${calib.n}).
-       </div>`
-    : '';
-
-  // Recommandations algorithmiques — masquées si opt-out art. 22.
-  let advisorHtml = '';
-  let windowHtml = '';
-  if (!currentUserAlgoOptOut) {
-    // Verdict deload fusionné : croise les signaux déjà calculés.
-    if (window.Science && typeof window.Science.deloadAdvisor === 'function' && window.Bayesian) {
-      const drifts = [];
-      try {
-        const keyLifts = window.Programming && typeof window.Programming.pickKeyLifts === 'function'
-          ? window.Programming.pickKeyLifts(S.history, 6, {})
-          : [];
-        for (const exoId of keyLifts) {
-          const st = ModelCache.kalmanState(exoId, {});
-          if (!st) continue;
-          const d = window.Bayesian.detectDrift(st);
-          if (d.drifting) {
-            const lib = (window.EX_BY_ID || {})[exoId];
-            drifts.push({ name: (lib && lib.n) || exoId, severity: d.severity });
-          }
-        }
-      } catch (_) { /* best-effort */ }
-      let hooperLevel = null;
-      try {
-        const hs = (S.body && Array.isArray(S.body.hooper)) ? S.body.hooper : [];
-        const last = hs.length ? hs[hs.length - 1] : null;
-        if (last && window.Science.hooperReadiness) {
-          const hr = window.Science.hooperReadiness(last);
-          hooperLevel = hr && hr.level;
-        }
-      } catch (_) {}
-      let autonomicLevel = null;
-      try {
-        if (window.Science.autonomicOverreaching && S.body && Array.isArray(S.body.physio)) {
-          autonomicLevel = (window.Science.autonomicOverreaching(S.body.physio) || {}).level;
-        }
-      } catch (_) {}
-      const verdict = window.Science.deloadAdvisor({
-        tsbLevel: reco.level,
-        drifts,
-        hooperLevel,
-        monotonyLevel: mono && mono.level,
-        acwrZone: ac && ac.zone,
-        autonomicLevel,
-      });
-      if (verdict.level !== 'none') {
-        const vColor = verdict.recommend ? 'var(--danger,#FF6B6B)' : 'var(--warn,#F2C457)';
-        advisorHtml = `<div style="margin-top:8px;padding:8px 10px;border-left:3px solid ${vColor};
-                          background:var(--bg2);border-radius:4px;font-size:12px;line-height:1.5">
-          <strong>${verdict.recommend ? '🛑 Deload recommandé' : '⚠️ Deload à considérer'}</strong>
-          — ${escapeHtml(verdict.advice)}
-          <ul style="margin:6px 0 0;padding-left:16px">
-            ${verdict.reasons.map(r =>
-              `<li><strong>${escapeHtml(r.source)}</strong> : ${escapeHtml(r.detail)}</li>`).join('')}
-          </ul>
-        </div>`;
-      }
-    }
-    // Fenêtre de test 1RM — pertinente seulement quand on n'est pas déjà frais.
-    if (typeof B.bestTestWindow === 'function' && reco.level !== 'peak' && reco.level !== 'fresh') {
-      const win = B.bestTestWindow(S.history, 14);
-      if (win && win.advice) {
-        windowHtml = `<div class="mut" style="font-size:11px;margin-top:6px;line-height:1.4">
-          🎯 ${escapeHtml(win.advice)}
-        </div>`;
-      }
-    }
-  }
-
-  return `<div style="margin:10px 0 0;padding:8px 10px;background:var(--bg2);border-radius:6px;font-size:12px">
-    <div class="mut" style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">
-      Charge & risque
-    </div>
-    ${rows.join('')}
-    ${calibHtml}
-    ${windowHtml}
-  </div>${advisorHtml}`;
-}
 
 /* =================== CARTE PROGRAMMATION (niveau 2) ===================
  * Pilote l'affichage du widget #programmingCard sur la home. Lit
@@ -4911,8 +4684,8 @@ function renderScienceCard() {
         <strong>⏸ Pause de ${detrain.daysOff} jours détectée</strong><br>
         <span style="opacity:.92">
           Selon Mujika (2000), tu as probablement perdu ~${detrain.lossPct}% de 1RM.
-          Ta prochaine séance proposera des charges réduites de ${detrain.suggestedLoadReductionPct}%
-          — remontée progressive sur 2-3 semaines.
+          Les charges proposées repartent de ta dernière séance : baisse-les d'environ
+          ${detrain.suggestedLoadReductionPct} % si les premières séries te semblent lourdes.
         </span>
       </div>
     `);
@@ -4923,9 +4696,9 @@ function renderScienceCard() {
     const cls = composite >= 70 ? 'good'
               : composite >= 50 ? 'normal'
               : composite >= 30 ? 'caution' : 'low';
-    const lab = composite >= 70 ? 'Prêt à pousser'
+    const lab = composite >= 70 ? 'Élevé'
               : composite >= 50 ? 'Normal'
-              : composite >= 30 ? 'Réduire l\'intensité' : 'Repos conseillé';
+              : composite >= 30 ? 'Bas' : 'Très bas';
     const detailParts = [];
     if (hrv) detailParts.push(`HRV ${hrv.ready}${hrv.label === 'low' ? ' (chute)' : ''}`);
     if (hoop) detailParts.push(`Hooper ${hoop.ready}`);
@@ -5803,71 +5576,76 @@ const VOLUME_ZONES = [
   { key: 'core',      label: 'Gainage' },
 ];
 
-function computeWeeklyVolume() {
-  const now = Date.now();
-  const weekAgo = now - 7 * 24 * 3600 * 1000;
-  const twoWeeksAgo = now - 14 * 24 * 3600 * 1000;
-  const empty = () => ({ legs: 0, chest: 0, back: 0, shoulders: 0, arms: 0, core: 0 });
-  const thisWeek = empty();
-  const lastWeek = empty();
-  for (const h of (S.history || [])) {
-    const ts = new Date(h.date).getTime();
-    if (isNaN(ts)) continue;
-    if (ts < twoWeeksAgo) continue;
-    const sets = Array.isArray(h.sets) ? h.sets : [];
-    for (const s of sets) {
-      const e = EX_BY_ID[s.exoId];
-      if (!e) continue;
-      // Only count a set as "productive" if it actually happened (reps>0 or
-      // a timed hold with a duration). Skipped sets (reps=0 and no duration)
-      // shouldn't pad the bar.
-      const reps = +s.reps || 0;
-      const dur = +s.durationSec || 0;
-      if (reps <= 0 && dur <= 0) continue;
-      const bucket = ts >= weekAgo ? thisWeek : lastWeek;
-      for (const z of (e.z || [])) {
-        bucket[z] = (bucket[z] || 0) + 1;
-      }
-    }
-  }
-  return { thisWeek, lastWeek };
+// Spec 001 (E4) : séries dures par muscle sur 7 jours glissants. Le seuil
+// d'alerte (30 par défaut) est un garde-fou de conception, réglable.
+function computeWeeklyVolume(nowMs) {
+  return window.Hypertrophy.weeklyHardSets(S.history || [], nowMs);
 }
+
+function volumeAlertThreshold() {
+  const v = S.profile && +S.profile.volumeAlert;
+  return v >= 10 && v <= 60 ? v : window.Hypertrophy.DEFAULTS.alert;
+}
+
+const fmtSets = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
 
 function renderWeeklyVolume() {
   const el = document.getElementById('volumeList');
-  if (!el) return;
+  if (!el || !window.Hypertrophy) return;
+  const H = window.Hypertrophy;
   const { thisWeek, lastWeek } = computeWeeklyVolume();
+  const alert = volumeAlertThreshold();
   const totalThis = Object.values(thisWeek).reduce((a, b) => a + b, 0);
+  const setting = `<label class="mut" style="display:flex;align-items:center;gap:8px;font-size:12px;margin-top:10px">
+      Alerte au-delà de
+      <input type="number" id="volumeAlertInput" min="10" max="60" step="1" value="${alert}" style="width:64px">
+      séries par muscle
+    </label>`;
   if (totalThis === 0) {
-    el.innerHTML = '<p class="mut">Pas encore de séries cette semaine. Fais une séance pour voir ton volume.</p>';
+    el.innerHTML = '<p class="mut">Pas encore de séries cette semaine. Fais une séance pour voir ton volume.</p>' + setting;
+    wireVolumeAlertInput();
     return;
   }
-  // Bar capped at 25 sets (past 20 = "over", showing overshoot visually).
-  const CAP = 25;
-  const rows = VOLUME_ZONES.map(z => {
-    const count = thisWeek[z.key] || 0;
-    const prev = lastWeek[z.key] || 0;
+  const CAP = Math.max(25, alert + 5);
+  const alerts = [];
+  const rows = H.MUSCLES.map(m => {
+    const count = thisWeek[m.key] || 0;
+    const prev = lastWeek[m.key] || 0;
+    if (count === 0 && prev === 0) return '';
+    const status = H.volumeStatus(count, { alert });
+    if (status === 'alerte') alerts.push(m.label + ' (' + fmtSets(count) + ')');
+    const state = status === 'cible' ? 'ok' : (status === 'bas' ? 'under' : 'over');
     const pct = Math.min(100, (count / CAP) * 100);
-    let state = 'under';
-    if (count >= 10 && count <= 20) state = 'ok';
-    else if (count > 20) state = 'over';
-    const delta = count - prev;
-    let deltaHtml = '';
-    if (delta !== 0) {
-      const cls = delta > 0 ? 'up' : 'down';
-      const sign = delta > 0 ? '+' : '';
-      deltaHtml = `<span class="delta ${cls}">${sign}${delta} vs sem. préc.</span>`;
-    }
+    const delta = Math.round((count - prev) * 10) / 10;
+    const deltaHtml = delta !== 0
+      ? `<span class="delta ${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : ''}${fmtSets(delta)} vs sem. préc.</span>`
+      : '';
     return `
       <div class="vol-row">
         <div class="vol-head">
-          <span class="vol-name">${escapeHtml(z.label)}</span>
-          <span class="vol-count"><strong>${count}</strong> séries${deltaHtml}</span>
+          <span class="vol-name">${escapeHtml(m.label)}</span>
+          <span class="vol-count"><strong>${fmtSets(count)}</strong> séries${deltaHtml}</span>
         </div>
         <div class="vol-bar ${state}"><i style="width:${pct.toFixed(1)}%"></i></div>
       </div>`;
   }).join('');
-  el.innerHTML = rows;
+  const alertHtml = alerts.length
+    ? `<div class="deload-hint" id="volumeAlert" role="alert">⚠️ <strong>Volume au-delà de ${alert} séries</strong> : ${escapeHtml(alerts.join(', '))}. Seuil de prudence fixé par conception, pas une limite démontrée.</div>`
+    : '';
+  el.innerHTML = alertHtml + rows + setting;
+  wireVolumeAlertInput();
+}
+
+function wireVolumeAlertInput() {
+  const inp = document.getElementById('volumeAlertInput');
+  if (!inp) return;
+  inp.addEventListener('change', () => {
+    const v = Math.round(+inp.value);
+    if (!S.profile || !(v >= 10 && v <= 60)) { inp.value = volumeAlertThreshold(); return; }
+    S.profile.volumeAlert = v;
+    queueSave();
+    renderWeeklyVolume();
+  });
 }
 
 function labelFromScore(f) {
@@ -6766,6 +6544,10 @@ function renderSession() {
           ? `Tiens ${e.reps}s · série ${setNum}/${e.sets}`
           : `${e.reps} reps${showWeight && e.weight ? ' @ ' + e.weight + 'kg' : ''} · série ${setNum}/${e.sets}`}
       </div>
+      ${(!e.timed && e.range) ? `
+        <div class="focus-target-sub mut" style="font-size:12px;text-align:center;margin-top:-4px">
+          Plage ${e.range[0]}–${e.range[1]} reps · RIR cible ${e.rir ? e.rir[0] + '–' + e.rir[1] : '1–2'}
+        </div>` : ''}
       ${showWeight && dumbbellNote(e.id) ? `
         <div class="focus-target-sub mut" style="font-size:12px;text-align:center;margin-top:-4px">
           ${escapeHtml(dumbbellNote(e.id))}${dbHandsFor(e.id) === 2 && e.weight ? ` · total ${(e.weight * 2)} kg` : ''}
@@ -6805,6 +6587,12 @@ function renderSession() {
             </div>
           ` : ''}
         </div>
+        <div class="focus-input" style="margin-top:6px">
+          <label>Reps en réserve (RIR)</label>
+          <div class="chip-row" id="focusRirRow" role="radiogroup" aria-label="Répétitions en réserve">
+            ${[0, 1, 2, 3, 4].map(v => `<button type="button" class="chip${v === 2 ? ' on' : ''}" data-rir="${v}" role="radio" aria-checked="${v === 2}">${v === 4 ? '4+' : v}</button>`).join('')}
+          </div>
+        </div>
       `}
       <button class="focus-go" id="focusGo">${e.timed ? '▶ Go — démarre la tenue' : '✓ OK — enchaîner'}</button>
       <div class="mut" style="color:rgba(255,255,255,0.8);font-size:11px;text-align:center;margin-top:8px">
@@ -6815,12 +6603,13 @@ function renderSession() {
       // Return to session when back is pressed.
       openExerciseDetail(e.id, () => { show('viewSession'); renderSession(); });
     });
-    // Wire le sélecteur de côté (chips mutuellement exclusifs).
-    const sideRow = card.querySelector('#focusSideRow');
-    if (sideRow) {
-      sideRow.querySelectorAll('.chip').forEach(c => {
+    // Wire les sélecteurs de côté et de RIR (chips mutuellement exclusifs).
+    ['#focusSideRow', '#focusRirRow'].forEach(sel => {
+      const row = card.querySelector(sel);
+      if (!row) return;
+      row.querySelectorAll('.chip').forEach(c => {
         c.addEventListener('click', () => {
-          sideRow.querySelectorAll('.chip').forEach(b => {
+          row.querySelectorAll('.chip').forEach(b => {
             b.classList.remove('on');
             b.setAttribute('aria-checked', 'false');
           });
@@ -6828,7 +6617,7 @@ function renderSession() {
           c.setAttribute('aria-checked', 'true');
         });
       });
-    }
+    });
     card.querySelector('#focusGo').addEventListener('click', () => logSet(t.exoIdx, t.setIdx));
   }
 
@@ -7423,18 +7212,8 @@ function stopAudio(ref) {
 /* =================== TIMER PRIMITIVES =================== */
 // Each returns a Promise; resolve when user completes or skips.
 
-// Countdown with beep at 0 → user presses STOP as fast as possible.
-// resolve({reactionMs, held, dropped, reactionType}) where held = true if user
-// went to the end, dropped = true if user bailed out before timer ended.
-//
-// reactionType :
-//   'stop'  → mesure classique (téléphone à portée, on stoppe vite)
-//   'getup' → exos au sol (gainage, hollow, superman, sideplank) : la
-//             consigne devient « relève-toi puis tape ». reactionMs capture
-//             alors le temps de récupération posturale, qui est en pratique
-//             un meilleur proxy de la fatigue neuro/musculaire que le
-//             simple temps de pression. Le champ reste reactionMs pour ne
-//             pas casser les agrégats existants (aggReactionMs).
+// Compte à rebours d'une tenue. resolve({held, dropped, heldSecs}) : held si
+// la tenue est allée au bout, dropped si l'utilisateur a lâché avant.
 function runEffortTimer(e) {
   return new Promise(resolve => {
     show('viewTimer');
@@ -7445,16 +7224,9 @@ function runEffortTimer(e) {
     const stopBtn = document.getElementById('timerStop');
     const skipBtn = document.getElementById('timerSkip');
 
-    // Détection "exo au sol" : flag explicite sur la lib (id:'gainage',
-    // 'hollow', 'sideplank', 'superman'). Pour les snacks/rééduc on retombe
-    // sur le sens classique faute de métadonnée.
-    const lib = (typeof EX_BY_ID !== 'undefined') ? EX_BY_ID[e.id] : null;
-    const isFloor = !!(lib && lib.floor);
-    const reactionType = isFloor ? 'getup' : 'stop';
-
     card.classList.remove('flash-red');
     label.textContent = `${e.name} — tiens !`;
-    hint.textContent = 'Tiens jusqu\'au bip, puis appuie sur STOP.';
+    hint.textContent = 'Tiens jusqu\'au bip.';
     stopBtn.textContent = 'J\'ai lâché';
     stopBtn.className = 'sec w-full';
     stopBtn.style.padding = '18px'; stopBtn.style.fontSize = '18px';
@@ -7478,131 +7250,27 @@ function runEffortTimer(e) {
       val.textContent = Math.max(0, left);
       if (left <= 0) {
         clearInterval(interval);
-        card.classList.add('flash-red');
-        if (isFloor) {
-          label.textContent = '⏰ DEBOUT !';
-          val.textContent = 'BIP';
-          hint.textContent = 'Relève-toi et tape dès que tu es debout.';
-          stopBtn.textContent = 'Je suis debout';
-        } else {
-          label.textContent = '⏰ STOP !';
-          val.textContent = 'BIP';
-          hint.textContent = 'Appuie vite !';
-          stopBtn.textContent = 'STOP';
-        }
-        stopBtn.className = 'ko w-full';
-        beepAt = performance.now();
+        card.classList.add('flash-green');
+        label.textContent = 'Terminé';
+        val.textContent = '✓';
+        hint.textContent = 'Tu peux relâcher.';
+        stopBtn.textContent = 'Valider';
+        stopBtn.className = 'ok w-full';
+        beepAt = Date.now();
         playAlarmBeep(audioRef);
       }
     }, 1000);
 
     stopBtn.onclick = () => {
-      if (beepAt === null) {
-        // dropped early
-        cleanup();
-        resolve({reactionMs: null, held: false, dropped: true, heldSecs: e.reps - left, reactionType});
-      } else {
-        const r = performance.now() - beepAt;
-        cleanup();
-        resolve({reactionMs: Math.round(r), held: true, dropped: false, heldSecs: e.reps, reactionType});
-      }
-    };
-    skipBtn.onclick = () => { cleanup(); resolve({reactionMs: null, held: false, dropped: false, heldSecs: 0, reactionType}); };
-  });
-}
-
-// Random-delay beep → user stops = reactionMs. Post-effort fatigue measure.
-function runReactTest() {
-  return new Promise(resolve => {
-    show('viewTimer');
-    const val = document.getElementById('timerVal');
-    const label = document.getElementById('timerLabel');
-    const hint = document.getElementById('timerHint');
-    const card = document.getElementById('timerCard');
-    const stopBtn = document.getElementById('timerStop');
-    const skipBtn = document.getElementById('timerSkip');
-
-    card.classList.remove('flash-red');
-    label.textContent = 'Test réaction';
-    hint.textContent = 'Attends le bip puis STOP le plus vite possible.';
-    val.textContent = '…';
-    stopBtn.textContent = 'STOP';
-    stopBtn.className = 'ko w-full';
-    stopBtn.style.padding = '18px'; stopBtn.style.fontSize = '18px';
-    skipBtn.textContent = 'Passer';
-
-    const delay = 1200 + Math.random() * 2000;
-    let beepAt = null;
-    let beepTimeout = null;
-    const audioRef = {ctx: null};
-
-    const cleanup = () => {
-      clearTimeout(beepTimeout);
-      stopAudio(audioRef);
-      stopBtn.onclick = null;
-      skipBtn.onclick = null;
-    };
-
-    beepTimeout = setTimeout(() => {
-      card.classList.add('flash-red');
-      label.textContent = '⏰ STOP !';
-      val.textContent = 'BIP';
-      beepAt = performance.now();
-      playAlarmBeep(audioRef);
-    }, delay);
-
-    stopBtn.onclick = () => {
-      if (beepAt === null) {
-        // Anti-cheat : stopped before the beep.
-        hint.textContent = 'Trop tôt ! Attends le bip.';
-        return;
-      }
-      const r = performance.now() - beepAt;
       cleanup();
-      resolve({reactionMs: Math.round(r)});
-    };
-    skipBtn.onclick = () => { cleanup(); resolve({reactionMs: null}); };
-  });
-}
-
-// Tap test: 3 taps after signal → tapMs of 3rd tap.
-function runTapTest() {
-  return new Promise(resolve => {
-    show('viewTap');
-    const z = document.getElementById('tapZone');
-    const st = document.getElementById('tapStatus');
-    const skipBtn = document.getElementById('tapSkip');
-    z.classList.remove('active'); z.textContent = 'Prêt…'; st.textContent = 'Attends le signal';
-    const state = { taps: [], startAt: 0, armed: false };
-
-    const cleanup = () => {
-      z.onclick = null;
-      skipBtn.onclick = null;
-      clearTimeout(armTimeout);
-    };
-
-    const delay = 800 + Math.random() * 1200;
-    const armTimeout = setTimeout(() => {
-      z.classList.add('active'); z.textContent = 'TAP !';
-      st.textContent = 'Tape 3 fois le plus vite possible';
-      state.armed = true;
-      state.startAt = performance.now();
-    }, delay);
-
-    z.onclick = () => {
-      if (!state.armed) {
-        st.textContent = 'Trop tôt — attends que ça devienne jaune';
-        return;
-      }
-      const t = performance.now() - state.startAt;
-      state.taps.push(t);
-      z.textContent = `TAP ${state.taps.length}/3`;
-      if (state.taps.length >= 3) {
-        cleanup();
-        resolve({tapMs: Math.round(state.taps[2])});
+      card.classList.remove('flash-green');
+      if (beepAt === null) {
+        resolve({held: false, dropped: true, heldSecs: e.reps - left});
+      } else {
+        resolve({held: true, dropped: false, heldSecs: e.reps});
       }
     };
-    skipBtn.onclick = () => { cleanup(); resolve({tapMs: null}); };
+    skipBtn.onclick = () => { cleanup(); resolve({held: false, dropped: false, heldSecs: 0}); };
   });
 }
 
@@ -7907,6 +7575,8 @@ async function logSet(i, k) {
     const sel = document.querySelector('#focusSideRow .chip.on');
     side = sel ? sel.dataset.side : null;
   }
+  const rirSel = document.querySelector('#focusRirRow .chip.on');
+  const rir = rirSel ? +rirSel.dataset.rir : null;
 
   if (e.timed) {
     const out = await runEffortTimer(e);
@@ -7936,7 +7606,8 @@ async function logSet(i, k) {
 
   const record = {
     exoId: e.id, exoIdx: i, setIdx: k,
-    reps, weight,
+    reps, weight, rir,
+    t: new Date().toISOString(),
     held, heldSecs, dropped,
     // Côté travaillé pour les exos unilatéraux : 'L' (gauche), 'R' (droite),
     // 'B' (les deux). null pour les exos bilatéraux. Permet d'afficher après
@@ -7969,7 +7640,7 @@ async function logSet(i, k) {
   // puisse calculer la position attendue. RPE encore inconnu (saisi
   // au bilan) → on omet, le module utilise un défaut.
   if (window.Bayesian && weight && reps) {
-    const synthSet = { exoId: e.id, weight, reps, date: new Date().toISOString() };
+    const synthSet = { exoId: e.id, weight, reps, rir, date: new Date().toISOString() };
     const anomaly = window.Bayesian.detectAnomaly(synthSet, S.history, e.id);
     if (anomaly && anomaly.isAnomaly) {
       const dir = anomaly.direction === 'high' ? 'au-dessus' : 'en dessous';

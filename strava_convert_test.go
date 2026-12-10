@@ -80,3 +80,21 @@ func TestParseAHAESleepAnalysis(t *testing.T) {
 		t.Errorf("BodyMassKg=%v want 81.4 (pesée min du jour)", e.BodyMassKg)
 	}
 }
+
+func TestStravaIgnoreLaMusculation(t *testing.T) {
+	cas := []struct {
+		a    stravaActivity
+		want bool
+	}{
+		{stravaActivity{Type: "Run", SportType: "Run"}, true},
+		{stravaActivity{Type: "Ride", SportType: "MountainBikeRide"}, true},
+		{stravaActivity{Type: "WeightTraining", SportType: "WeightTraining"}, false},
+		{stravaActivity{Type: "Workout", SportType: "Crossfit"}, false},
+		{stravaActivity{Type: "WeightTraining"}, false},
+	}
+	for _, c := range cas {
+		if got := stravaIsCardio(&c.a); got != c.want {
+			t.Errorf("%s/%s : cardio = %v, attendu %v", c.a.Type, c.a.SportType, got, c.want)
+		}
+	}
+}

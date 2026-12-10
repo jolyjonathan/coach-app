@@ -52,6 +52,7 @@ source += `
   ytEmbedUrl: typeof ytEmbedUrl === 'function' ? ytEmbedUrl : undefined,
 });
 globalThis.__setState = (s) => { S = Object.assign({ profile: null, history: [], adjustments: [], formScore: 70 }, s); };
+globalThis.modFromForm = modFromForm;
 globalThis.__getState = () => S;
 `;
 
@@ -123,7 +124,7 @@ try {
 // modularité) — scripts classiques à portée globale partagée, chargés AVANT
 // app.js exactement comme dans index.html.
 for (const mod of ['i18n.js', 'core.js', 'exercises-data.js', 'gamification.js',
-                   'banister.js', 'bayesian.js', 'cycle.js', 'blockreview.js']) {
+                   'banister.js', 'hypertrophy.js', 'bayesian.js', 'cycle.js', 'blockreview.js']) {
   try {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', mod), 'utf8'),
       sandbox, { filename: mod });
@@ -260,62 +261,87 @@ test('levelInfo: level monotonically increases with xp', () => {
   truthy(l2 > l1, 'high xp should give a higher level');
 });
 
-// --- computeWeeklyVolume: the new feature ---
+// --- computeWeeklyVolume : séries dures par muscle (spec 001, E4) ---
 test('computeWeeklyVolume: empty → all zeros', () => {
   setState({ history: [] });
   const r = ctx.computeWeeklyVolume();
-  eq(r.thisWeek.legs, 0);
-  eq(r.thisWeek.chest, 0);
+  eq(r.thisWeek.quads, 0);
+  eq(r.thisWeek.pecs, 0);
 });
-test('computeWeeklyVolume: counts sets in last 7 days by zone', () => {
-  setState({
-    history: [
-      { date: daysAgoISO(2), sets: [
-        { exoId: 'squat', reps: 5, weight: 60 },
-        { exoId: 'squat', reps: 5, weight: 60 },
-        { exoId: 'squat', reps: 5, weight: 60 },
-      ]},
-    ]
-  });
+test('CA3: 3 séries de développé couché → pectoraux 3, triceps 1,5', () => {
+  setState({ history: [{ date: daysAgoISO(1), sets: [1, 2, 3].map(() => ({ exoId: 'dc', reps: 10, weight: 60, rir: 2 })) }] });
   const r = ctx.computeWeeklyVolume();
-  eq(r.thisWeek.legs, 3, 'squat × 3 sets → 3 leg sets this week');
+  eq(r.thisWeek.pecs, 3);
+  eq(r.thisWeek.triceps, 1.5);
 });
 test('computeWeeklyVolume: sets older than 7 days go to lastWeek', () => {
-  setState({
-    history: [
-      { date: daysAgoISO(10), sets: [{ exoId: 'squat', reps: 5, weight: 60 }] },
-    ]
-  });
+  setState({ history: [{ date: daysAgoISO(10), sets: [{ exoId: 'squat', reps: 5, weight: 60 }] }] });
   const r = ctx.computeWeeklyVolume();
-  eq(r.thisWeek.legs, 0);
-  eq(r.lastWeek.legs, 1);
+  eq(r.thisWeek.quads, 0);
+  eq(r.lastWeek.quads, 1);
 });
-test('computeWeeklyVolume: skipped sets (0 reps, 0 duration) not counted', () => {
-  setState({
-    history: [
-      { date: daysAgoISO(1), sets: [
-        { exoId: 'squat', reps: 5, weight: 60 },
-        { exoId: 'squat', reps: 0, weight: 0 }, // skipped
-      ]}
-    ]
-  });
-  const r = ctx.computeWeeklyVolume();
-  eq(r.thisWeek.legs, 1, 'only the one completed set counts');
+test('computeWeeklyVolume: skipped sets and easy sets (RIR ≥ 5) not counted', () => {
+  setState({ history: [{ date: daysAgoISO(1), sets: [
+    { exoId: 'squat', reps: 5, weight: 60, rir: 2 },
+    { exoId: 'squat', reps: 0, weight: 0 },
+    { exoId: 'squat', reps: 5, weight: 40, rir: 6 },
+  ] }] });
+  eq(ctx.computeWeeklyVolume().thisWeek.quads, 1);
 });
-test('computeWeeklyVolume: multi-zone exercises count for each zone', () => {
-  // 'sdt' (deadlift) hits legs + back in its z array.
-  const sdt = ctx.EX_BY_ID['sdt'];
-  if (!sdt) return; // library may rename; skip if not present
-  setState({
-    history: [
-      { date: daysAgoISO(1), sets: [{ exoId: 'sdt', reps: 5, weight: 80 }] },
-    ]
-  });
-  const r = ctx.computeWeeklyVolume();
-  const zones = sdt.z || [];
-  for (const z of zones) {
-    eq(r.thisWeek[z], 1, 'sdt set should count for ' + z);
-  }
+test('CA4: 26 séries dures avec un seuil à 25 → alerte', () => {
+  eq(ctx.Hypertrophy.volumeStatus(26, { alert: 25 }), 'alerte');
+  eq(ctx.Hypertrophy.volumeStatus(26, {}), 'haut');
+  eq(ctx.Hypertrophy.volumeStatus(15, {}), 'cible');
+  eq(ctx.Hypertrophy.volumeStatus(4, {}), 'bas');
+});
+test('Hypertrophy: chaque exercice du catalogue a ses muscles', () => {
+  const missing = Object.keys(ctx.EX_BY_ID).filter(id => !(id in ctx.Hypertrophy.MUSCLE_MAP));
+  eq(missing.length, 0, 'manquants : ' + missing.join(','));
+});
+
+// --- Double progression (E5, CA5) ---
+test('CA5: haut de plage sur toutes les séries → +2,5 % arrondi au matériel', () => {
+  const H = ctx.Hypertrophy;
+  const p = H.doubleProgression('dc', [{ weight: 80, reps: 10 }, { weight: 80, reps: 10 }, { weight: 80, reps: 10 }], { step: 2.5 });
+  eq(p.weight, 82.5);
+  eq(p.reps, 6);
+});
+test('double progression: plage non atteinte → même charge, +1 rep visée', () => {
+  const p = ctx.Hypertrophy.doubleProgression('curl', [{ weight: 12, reps: 10 }, { weight: 12, reps: 9 }], { step: 2 });
+  eq(p.weight, 12);
+  eq(p.reps, 10);
+});
+test('double progression: petite charge → au moins un pas de matériel', () => {
+  eq(ctx.Hypertrophy.doubleProgression('lateraux', [{ weight: 8, reps: 12 }], { step: 2 }).weight, 10);
+});
+
+// --- Prudence (E15, CA15) ---
+test('CA15: nuit sous 6 h → message de prudence', () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const p = ctx.Hypertrophy.prudence([{ date: today, sleep: 5.2 }]);
+  truthy(p && /nuit courte/.test(p.reasons[0]));
+  eq(ctx.Hypertrophy.prudence([{ date: today, sleep: 7.5 }]), null);
+});
+test('CA15: la prudence ne modifie pas la séance (pas de physio dans modFromForm)', () => {
+  const today = new Date().toISOString().slice(0, 10);
+  setState({ history: [], formScore: 60 });
+  const before = JSON.stringify(ctx.modFromForm());
+  setState({ history: [], formScore: 60, body: { physio: [{ date: today, sleep: 4, hrv: 20, rhr: 80 }] } });
+  eq(JSON.stringify(ctx.modFromForm()), before);
+});
+test('prudence: FC de repos haute par rapport aux 28 derniers jours', () => {
+  const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+  const rows = [6, 5, 4, 3, 2, 1].map(n => ({ date: day(n), rhr: 52 }));
+  rows.push({ date: day(0), rhr: 61 });
+  truthy(ctx.Hypertrophy.prudence(rows));
+});
+
+// --- Deload mixte (E17) ---
+test('deload: suggéré après 6 semaines sans deload', () => {
+  const now = Date.parse('2026-12-10T12:00:00Z');
+  const hist = [{ date: '2026-10-20T10:00:00Z' }];
+  eq(ctx.Hypertrophy.deloadDue(hist, null, now).due, true);
+  eq(ctx.Hypertrophy.deloadDue(hist, '2026-11-20T10:00:00Z', now).due, false);
 });
 
 // --- ytEmbedUrl: strict 11-char ID regex ---
@@ -355,22 +381,25 @@ test('warmupSets: rounds to 2.5kg increments', () => {
   eq(w[1].weight % 2.5, 0);
 });
 
-// --- estimate1RM: Epley formula sanity ---
+// --- estimate1RM : Mayhew borné (E6, CA6) ---
 test('estimate1RM: invalid input returns null', () => {
   eq(ctx.estimate1RM(0, 5).weight, null);
   eq(ctx.estimate1RM(50, 0).weight, null);
 });
-test('estimate1RM: 1 rep returns slightly above the load', () => {
-  // Epley with r=1: 100 * (1 + 1/30) = 103.33. Rounded to nearest 0.5 = 103.5.
-  eq(ctx.estimate1RM(100, 1).weight, 103.5);
+test('estimate1RM: 1 rep at failure returns the load', () => {
+  eq(ctx.estimate1RM(100, 1, 0).weight, 100);
 });
-test('estimate1RM: 5 reps at 100kg ≈ 117kg', () => {
+test('estimate1RM: 5 reps at 100kg (Mayhew) ≈ 119kg', () => {
   const r = ctx.estimate1RM(100, 5);
-  truthy(r.weight >= 116 && r.weight <= 117.5, 'got ' + r.weight);
-  eq(r.reliable, true);
+  eq(r.weight, 119);
+  eq(r.formula, 'mayhew');
 });
-test('estimate1RM: 15 reps flagged unreliable', () => {
-  eq(ctx.estimate1RM(60, 15).reliable, false);
+test('CA6: une série de 15 reps n\'entre pas dans l\'e1RM', () => {
+  eq(ctx.estimate1RM(60, 15).weight, null);
+  eq(ctx.estimate1RM(60, 8, 3).weight, null);
+});
+test('estimate1RM: le RIR s\'ajoute aux reps', () => {
+  eq(ctx.estimate1RM(100, 5, 2).weight, ctx.estimate1RM(100, 7, 0).weight);
 });
 
 test('best1RMFor: empty history returns null', () => {
@@ -381,9 +410,27 @@ test('best1RMFor: returns the highest estimated 1RM', () => {
     { date: '2026-04-01', sets: [{ exoId: 'squat', reps: 5, weight: 100 }] },
     { date: '2026-04-08', sets: [{ exoId: 'squat', reps: 3, weight: 110 }] },
   ];
-  const best = ctx.best1RMFor(hist, 'squat');
-  // 110*(1+3/30) = 121 vs 100*(1+5/30) = 116.67. Should pick 121.
-  truthy(best >= 120 && best <= 122, 'got ' + best);
+  eq(ctx.best1RMFor(hist, 'squat'), 125.5);
+});
+test('CA6: plateau signalé sur une pente nulle de 3 à 4 semaines', () => {
+  const H = ctx.Hypertrophy;
+  const now = Date.parse('2026-12-10T12:00:00Z');
+  const flat = [0, 7, 14, 21, 25].map(d => ({ t: now - (25 - d) * 86400000, e1rm: 100 }));
+  eq(H.plateau(flat, now).plateau, true);
+  const up = flat.map((p, i) => ({ t: p.t, e1rm: 100 + i * 2 }));
+  eq(H.plateau(up, now).plateau, false);
+  eq(H.plateau(flat.slice(-2), now).enough, false);
+});
+test('Kalman: une observation par jour, IC disponible', () => {
+  const hist = [];
+  for (let w = 0; w < 6; w++) {
+    hist.push({ date: new Date(Date.parse('2026-10-01') + w * 7 * 86400000).toISOString(),
+      sets: [1, 2, 3].map(() => ({ exoId: 'dc', reps: 8, weight: 70 + w * 2.5, rir: 2 })) });
+  }
+  const st = ctx.Bayesian.computeState(hist, 'dc', { qScale: 1 });
+  eq(st.n, 6);
+  const ci = ctx.Bayesian.current1RM(st, 0.9);
+  truthy(ci.low < ci.mu && ci.mu < ci.high);
 });
 test('best1RMFor: ignores other exercises', () => {
   const hist = [

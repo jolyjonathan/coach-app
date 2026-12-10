@@ -647,7 +647,8 @@ type stravaActivity struct {
 	ID               int64   `json:"id"`
 	StartDateLocal   string  `json:"start_date_local"` // "2026-04-30T07:30:00Z"
 	Type             string  `json:"type"`             // Run, Ride, Swim, ...
-	MovingTime       int     `json:"moving_time"`      // seconds
+	SportType        string  `json:"sport_type"`
+	MovingTime       int     `json:"moving_time"` // seconds
 	ElapsedTime      int     `json:"elapsed_time"`
 	Distance         float64 `json:"distance"` // meters
 	AverageHeartrate float64 `json:"average_heartrate"`
@@ -680,6 +681,10 @@ func stravaIngestActivity(uid string, activityID int64) error {
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&act); err != nil {
 		return fmt.Errorf("parse: %w", err)
 	}
+	if !stravaIsCardio(&act) {
+		stravaTouchLastSync(uid)
+		return nil
+	}
 	entry := stravaActivityToPhysio(&act)
 	if entry.Date == "" {
 		return errors.New("activité sans date utilisable")
@@ -701,6 +706,9 @@ func stravaFetchRecentActivities(uid string, days int) ([]PhysioEntry, error) {
 	}
 	out := make([]PhysioEntry, 0, len(acts))
 	for i := range acts {
+		if !stravaIsCardio(&acts[i]) {
+			continue
+		}
 		e := stravaActivityToPhysio(&acts[i])
 		if e.Date == "" {
 			continue
@@ -742,6 +750,18 @@ func stravaFetchActivitesBrutes(uid string, days int) ([]stravaActivity, error) 
 		return nil, fmt.Errorf("parse: %w", err)
 	}
 	return acts, nil
+}
+
+// Spec 001 (E18) : Strava ne sert qu'au cardio. La musculation est saisie
+// série par série dans l'appli ; une séance de salle enregistrée aussi par la
+// montre compterait deux fois dans la charge et l'énergie.
+var stravaTypesMuscu = map[string]bool{
+	"WeightTraining": true,
+	"Crossfit":       true,
+}
+
+func stravaIsCardio(a *stravaActivity) bool {
+	return !stravaTypesMuscu[a.SportType] && !stravaTypesMuscu[a.Type]
 }
 
 // stravaActivityToPhysio extrait ce qui rentre dans notre PhysioEntry.

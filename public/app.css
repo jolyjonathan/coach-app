@@ -347,18 +347,6 @@
   .set-row.done{opacity:0.55}
   .set-row input{padding:8px 10px;font-size:14px}
 
-  /* ===== Tap zone ===== */
-  .tap-zone{margin:20px auto;width:220px;height:220px;border-radius:50%;
-    background:radial-gradient(circle at 30% 30%,var(--line),var(--line-strong));
-    display:flex;align-items:center;justify-content:center;font-weight:800;
-    font-size:22px;color:var(--txt-soft);user-select:none;cursor:pointer;
-    /* touch-action:manipulation → coupe le double-tap-to-zoom (et le délai
-       de 300 ms) pendant les taps rapides du test, sinon le navigateur mobile
-       zoome et on loupe le tap. Le pinch-zoom reste possible ailleurs. */
-    touch-action:manipulation;-webkit-user-select:none;-webkit-touch-callout:none;
-    box-shadow:var(--shadow-md);transition:all 0.1s ease}
-  .tap-zone.active{background:radial-gradient(circle at 30% 30%,var(--accent-light),var(--accent));
-    color:#fff;box-shadow:0 10px 40px rgba(232,149,77,0.45)}
 
   /* ===== Nav (Atmos glass + FAB central) ============================
      5 colonnes : 2 onglets, FAB central qui flotte au-dessus, 2 onglets.
@@ -1171,7 +1159,7 @@
      Specificity already handles that, but exo-row and tap-zone need an
      explicit reset because they were <div>s before — buttons inherit a
      centered alignment we don't want. */
-  button.exo-row, button.tap-zone {
+  button.exo-row {
     background: transparent;
     color: inherit;
     text-align: left;
@@ -1192,14 +1180,6 @@
   }
   button.exo-row:last-child { border-bottom: none; }
   button.exo-row:hover { background: var(--bg2); }
-  /* tap-zone keeps its round-pad styling; just override defaults. */
-  button.tap-zone {
-    background: radial-gradient(circle at 30% 30%, var(--line), var(--line-strong));
-    border-radius: 50%;
-    text-align: center;
-    font-weight: 800;
-    font-size: 22px;
-  }
 
   /* Touch target minimums. Chips, tiny buttons and bottom nav were under
      44px. Bumping height here without changing layout. */
