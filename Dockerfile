@@ -17,8 +17,8 @@
 # ne matcherait pas. Digests relevés le 2026-07-09 (manifest list multi-arch).
 #
 # Mise à jour des digests (une fois par mois ou avant release) :
-#   docker pull golang:1.26-alpine
-#   docker inspect --format='{{index .RepoDigests 0}}' golang:1.26-alpine
+#   docker pull golang:1.27-alpine
+#   docker inspect --format='{{index .RepoDigests 0}}' golang:1.27-alpine
 # ou : scripts/pin-images.sh
 FROM golang:1.27-alpine@sha256:8880bf9b77fb0f31eaf36b526f5a11eeaa808318e3d54468af6ec8771f2229fb AS builder
 WORKDIR /src

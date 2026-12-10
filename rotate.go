@@ -27,9 +27,7 @@ avec AUCUNE des deux clés — rien n'est écrit dans ce cas (tout-ou-rien).
 
 import (
 	"crypto/cipher"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -126,14 +124,16 @@ func runRotateKey() {
 		data []byte
 	}
 	var workouts []sealedWorkout
-	for _, u := range list {
+	rows, err := dbConn.Query(`SELECT user_id, data FROM workouts`)
+	if err != nil {
+		log.Printf("rotate-key: lecture workouts: %v", err)
+		os.Exit(1)
+	}
+	for rows.Next() {
+		var uid string
 		var raw []byte
-		err := dbConn.QueryRow(`SELECT data FROM workouts WHERE user_id=?`, u.ID).Scan(&raw)
-		if errors.Is(err, sql.ErrNoRows) {
-			continue
-		}
-		if err != nil {
-			log.Printf("rotate-key: user %s: lecture workout: %v", u.ID, err)
+		if err := rows.Scan(&uid, &raw); err != nil {
+			log.Printf("rotate-key: lecture workout: %v", err)
 			os.Exit(1)
 		}
 		stored := string(raw)
@@ -143,7 +143,7 @@ func runRotateKey() {
 		}
 		nv, changed, err := rotateValue(oldA, newA, stored)
 		if err != nil {
-			log.Printf("rotate-key: user %s: workout: %v", u.ID, err)
+			log.Printf("rotate-key: user %s: workout: %v", uid, err)
 			os.Exit(1)
 		}
 		if !changed {
@@ -151,23 +151,41 @@ func runRotateKey() {
 		}
 		b, err := json.Marshal(nv)
 		if err != nil {
-			log.Printf("rotate-key: user %s: workout: %v", u.ID, err)
+			log.Printf("rotate-key: user %s: workout: %v", uid, err)
 			os.Exit(1)
 		}
-		workouts = append(workouts, sealedWorkout{u.ID, b})
+		workouts = append(workouts, sealedWorkout{uid, b})
 		rotated++
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("rotate-key: lecture workouts: %v", err)
+		os.Exit(1)
+	}
+	rows.Close()
 
-	// Passe 2 : écriture unique.
-	if err := dbSaveAllUsers(list); err != nil {
-		log.Printf("rotate-key: écriture users: %v", err)
+	// Passe 2 : les workouts sont écrits dans une transaction validée
+	// seulement après l'écriture des users ; un échec avant le commit
+	// laisse la base intacte, et rotateValue rend une relance sans danger.
+	tx, err := dbConn.Begin()
+	if err != nil {
+		log.Printf("rotate-key: transaction: %v", err)
 		os.Exit(1)
 	}
 	for _, w := range workouts {
-		if _, err := dbConn.Exec(`UPDATE workouts SET data=? WHERE user_id=?`, w.data, w.uid); err != nil {
+		if _, err := tx.Exec(`UPDATE workouts SET data=? WHERE user_id=?`, w.data, w.uid); err != nil {
+			_ = tx.Rollback()
 			log.Printf("rotate-key: user %s: écriture workout: %v", w.uid, err)
 			os.Exit(1)
 		}
+	}
+	if err := dbSaveAllUsers(list); err != nil {
+		_ = tx.Rollback()
+		log.Printf("rotate-key: écriture users: %v", err)
+		os.Exit(1)
+	}
+	if err := tx.Commit(); err != nil {
+		log.Printf("rotate-key: commit workouts: %v (users déjà ré-chiffrés : relancer --rotate-key avec les deux clés)", err)
+		os.Exit(1)
 	}
 	log.Printf("rotate-key: OK — %d valeur(s) ré-encryptée(s) sur %d utilisateur(s). "+
 		"Mettre à jour COACH_TOKEN_KEY dans .env avec la nouvelle clé avant de relancer l'app.",

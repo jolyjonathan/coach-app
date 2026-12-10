@@ -16,6 +16,7 @@ const FEATURES = Object.freeze({
   snacks: false,
   gamification: false,
   oura: false,
+  pvt: false,
 });
 document.querySelectorAll('[data-feature]').forEach(el => {
   if (!FEATURES[el.dataset.feature]) el.hidden = true;
@@ -962,7 +963,7 @@ document.getElementById('dataRightsBtn').addEventListener('click', async () => {
       <li><strong>Données de santé</strong>&nbsp;: âge, sexe, poids, taille, niveau,
         douleurs, allergies, ressenti d'effort, courbatures, notes.</li>
       <li><strong>Comportement</strong>&nbsp;: historique de séances, charges, reps,
-        ajustements algorithmiques, tap test.</li>
+        ajustements algorithmiques.</li>
       <li><strong>Technique</strong>&nbsp;: IP (logs d'audit admin et rate limiter),
         cookies de session et CSRF.</li>
     </ul>
@@ -2548,6 +2549,7 @@ async function physioStravaSync() {
 // physioSync — déclenche un sync manuel et merge les entrées dans S.body.physio.
 // silent=true → pas de toast en cas de succès (utilisé par auto-sync).
 async function physioSync(silent) {
+  if (!FEATURES.oura) return;
   try {
     const res = await api('POST', '/api/physio/sync');
     const entries = res.entries || [];
@@ -5061,7 +5063,9 @@ function renderScienceCard() {
   }
 
   // 6. PVT — recommandé si rien depuis 7 jours
-  if (pvtAgeDays >= 7) {
+  if (!FEATURES.pvt) {
+    // test de temps de réaction désactivé (E7)
+  } else if (pvtAgeDays >= 7) {
     blocks.push(`
       <button class="sci-pvt-btn" data-sci-action="open-pvt">
         🧠 Test de vigilance PVT (90s)
@@ -5151,7 +5155,7 @@ function renderScienceCard() {
         case 'save-lifestyle': saveLifestyle(); break;
         case 'save-intention': saveIntention(); break;
         case 'reset-hooper':   resetHooperToday(); break;
-        case 'open-pvt':       openPvt(); break;
+        case 'open-pvt':       if (FEATURES.pvt) openPvt(); break;
         case 'open-insights':  openInsights(); break;
         case 'mark-intention': {
           const idx = +el.dataset.idx;
@@ -5619,7 +5623,7 @@ function renderInsights() {
   }
 
   // --- 6. PVT historique (Dinges) ------------------------------------
-  if (S.body.pvt && S.body.pvt.length >= 2) {
+  if (FEATURES.pvt && S.body.pvt && S.body.pvt.length >= 2) {
     const sorted = S.body.pvt.slice().sort((a, b) =>
       Date.parse(a.date) - Date.parse(b.date));
     const last = sorted[sorted.length - 1];
@@ -7450,9 +7454,7 @@ function runEffortTimer(e) {
 
     card.classList.remove('flash-red');
     label.textContent = `${e.name} — tiens !`;
-    hint.textContent = isFloor
-      ? 'Quand ça bip, relève-toi vite puis appuie.'
-      : 'Quand ça bip, appuie vite sur STOP.';
+    hint.textContent = 'Tiens jusqu\'au bip, puis appuie sur STOP.';
     stopBtn.textContent = 'J\'ai lâché';
     stopBtn.className = 'sec w-full';
     stopBtn.style.padding = '18px'; stopBtn.style.fontSize = '18px';
@@ -7888,8 +7890,6 @@ async function runStretchProgram(list) {
 
 /* =================== SET LOGGING (immersive flow) =================== */
 // Called from the focus card. Drives: log inputs → rest → advance.
-// Le test de temps de réaction après chaque série a été retiré le 10/12/2026
-// (étude E6 : aucun appui scientifique comme marqueur de fatigue).
 async function logSet(i, k) {
   // Petite confirmation haptique : la série est validée. Sur Android le
   // double-tap se sent net, sur iOS la fonction est no-op (pas d'API
