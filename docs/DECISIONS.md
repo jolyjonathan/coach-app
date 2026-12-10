@@ -23,3 +23,4 @@
 | D-19 | 10/12/2026 | e1RM : Mayhew par défaut, Epley en repli, Lombardi retirée | Vérification web (LeSuer 1997) |
 | D-20 | 10/12/2026 | Health Auto Export Premium nécessaire pour l'export REST : achat à décider par Jonathan avant la phase 2 | Vérification web |
 | D-21 | 10/12/2026 | Plan validé, phase 0 lancée | Jonathan |
+| D-22 | 10/12/2026 | L'archive de migration du 27/11/2026 (volumes coach de l'ancienne prod) tient lieu de dump archivé (D-14) : la base coach sur S2 part vide | Constat, migration S2 |
