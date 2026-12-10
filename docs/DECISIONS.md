@@ -30,3 +30,4 @@
 | D-26 | 10/12/2026 | Clé SSH dédiée `ci-bot-coach` pour signer les déploiements (privée dans `INFRA_SIGNING_KEY`, publique dans `cles-git-confiance` côté Flux) ; job e2e épinglé sur Ubuntu 24.04 | Le secret contenait une clé inutilisable ; Playwright sans Chromium sur 26.04 |
 | D-27 | 10/12/2026 | Phase 1 validée après essai sur staging | Jonathan : « Phase 1 validée » |
 | D-28 | 10/12/2026 | Lancement de la phase 2 (glucose en contexte) ; le code avance sur données synthétiques (CA8) en attendant l'achat de Health Auto Export (T17, D-20) | Jonathan : « lance P2 » |
+| D-29 | 10/12/2026 | Le glucose est ajouté à la politique de confidentialité sans changer de version : pas de nouveau consentement demandé | Jonathan : « Oui, sans nouvelle version » |
