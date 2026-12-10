@@ -345,19 +345,62 @@ func dbDeleteExpiredSessions() error {
 
 // ---------- workouts (blob par utilisateur) ----------
 
-// loadWorkout renvoie le JSON brut des données workout (nil si absent).
+// Le blob contient des données de santé : il est stocké chiffré (AES-256-GCM,
+// COACH_TOKEN_KEY) sous la forme d'une chaîne JSON "ENC:v1:…", ce qui garde la
+// colonne JSON valide. Un blob en clair (base antérieure ou
+// COACH_ALLOW_CLEARTEXT=1) reste lisible et sera chiffré au prochain save.
+
+// sealWorkout transforme le JSON clair en valeur stockée.
+func sealWorkout(plain []byte) ([]byte, error) {
+	if err := initTokenAEAD(); err != nil {
+		if getenv("COACH_ALLOW_CLEARTEXT", "") == "1" {
+			return plain, nil
+		}
+		return nil, err
+	}
+	enc, err := encryptWithAEAD(tokenAEAD, string(plain))
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(enc)
+}
+
+// openWorkout transforme la valeur stockée en JSON clair.
+func openWorkout(stored []byte) ([]byte, error) {
+	var s string
+	if len(stored) == 0 || stored[0] != '"' || json.Unmarshal(stored, &s) != nil || !strings.HasPrefix(s, encPrefix) {
+		return stored, nil
+	}
+	if err := initTokenAEAD(); err != nil {
+		return nil, errors.New("workout chiffré mais COACH_TOKEN_KEY indisponible : " + err.Error())
+	}
+	plain, err := decryptWithAEAD(tokenAEAD, s)
+	if err != nil {
+		return nil, err
+	}
+	return []byte(plain), nil
+}
+
+// loadWorkout renvoie le JSON clair des données workout (nil si absent).
 func loadWorkout(uid string) ([]byte, error) {
 	var data []byte
 	err := dbConn.QueryRow(`SELECT data FROM workouts WHERE user_id=?`, uid).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
-	return data, err
+	if err != nil {
+		return nil, err
+	}
+	return openWorkout(data)
 }
 
 // saveWorkout persiste l'objet workout (déjà validé/filtré par l'appelant).
 func saveWorkout(uid string, v any) error {
-	b, err := json.Marshal(v)
+	plain, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err := sealWorkout(plain)
 	if err != nil {
 		return err
 	}

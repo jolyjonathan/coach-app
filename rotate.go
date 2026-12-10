@@ -27,6 +27,9 @@ avec AUCUNE des deux clés — rien n'est écrit dans ce cas (tout-ou-rien).
 
 import (
 	"crypto/cipher"
+	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -118,10 +121,53 @@ func runRotateKey() {
 		}
 	}
 
+	type sealedWorkout struct {
+		uid  string
+		data []byte
+	}
+	var workouts []sealedWorkout
+	for _, u := range list {
+		var raw []byte
+		err := dbConn.QueryRow(`SELECT data FROM workouts WHERE user_id=?`, u.ID).Scan(&raw)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			log.Printf("rotate-key: user %s: lecture workout: %v", u.ID, err)
+			os.Exit(1)
+		}
+		stored := string(raw)
+		var s string
+		if len(raw) > 0 && raw[0] == '"' && json.Unmarshal(raw, &s) == nil && strings.HasPrefix(s, encPrefix) {
+			stored = s
+		}
+		nv, changed, err := rotateValue(oldA, newA, stored)
+		if err != nil {
+			log.Printf("rotate-key: user %s: workout: %v", u.ID, err)
+			os.Exit(1)
+		}
+		if !changed {
+			continue
+		}
+		b, err := json.Marshal(nv)
+		if err != nil {
+			log.Printf("rotate-key: user %s: workout: %v", u.ID, err)
+			os.Exit(1)
+		}
+		workouts = append(workouts, sealedWorkout{u.ID, b})
+		rotated++
+	}
+
 	// Passe 2 : écriture unique.
 	if err := dbSaveAllUsers(list); err != nil {
 		log.Printf("rotate-key: écriture users: %v", err)
 		os.Exit(1)
+	}
+	for _, w := range workouts {
+		if _, err := dbConn.Exec(`UPDATE workouts SET data=? WHERE user_id=?`, w.data, w.uid); err != nil {
+			log.Printf("rotate-key: user %s: écriture workout: %v", w.uid, err)
+			os.Exit(1)
+		}
 	}
 	log.Printf("rotate-key: OK — %d valeur(s) ré-encryptée(s) sur %d utilisateur(s). "+
 		"Mettre à jour COACH_TOKEN_KEY dans .env avec la nouvelle clé avant de relancer l'app.",

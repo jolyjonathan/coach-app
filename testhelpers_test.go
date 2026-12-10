@@ -30,6 +30,9 @@ func TestMain(m *testing.M) {
 				`  COACH_DB="root:root@tcp(127.0.0.1:3306)/coach_test?parseTime=true&loc=UTC" go test ./...`)
 		os.Exit(0)
 	}
+	if os.Getenv("COACH_TOKEN_KEY") == "" {
+		os.Setenv("COACH_TOKEN_KEY", testTokenKey)
+	}
 	if err := initSQL(); err != nil {
 		fmt.Fprintf(os.Stderr, "init SQL test: %v\n", err)
 		os.Exit(1)
