@@ -1,0 +1,48 @@
+# Restauration à blanc du dernier dump de coach (T27, plan phase 4).
+# Restaure dans une base jetable coach_restore, compare le nombre de lignes
+# de chaque table avec la base vivante, puis supprime la base jetable.
+# Le label app: coach-db-backup est celui que la NetworkPolicy autorise.
+# Usage : kubectl -n prod apply -f scripts/restore-test-pod.yaml
+#         kubectl -n prod logs -f pod/coach-restore-test
+#         kubectl -n prod delete pod coach-restore-test
+apiVersion: v1
+kind: Pod
+metadata:
+  name: coach-restore-test
+  labels: { app: coach-db-backup }
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  containers:
+    - name: restore
+      image: mariadb:12.3.2@sha256:628f228f0fd5913a220438693576b29b6fe4dc1fa0a1298c0e98579fae28635f
+      command: ["bash", "-ec"]
+      args:
+        - |
+          f=$(ls -1t /backups/daily/*.sql.gz /backups/weekly/*.sql.gz 2>/dev/null | head -n1)
+          [ -n "$f" ] || { echo "ÉCHEC : aucun dump"; exit 1; }
+          echo "Dump : $f"
+          (cd "$(dirname "$f")" && sha256sum -c "$(basename "$f").sha256")
+          export MYSQL_PWD="$DB_ROOT_PASSWORD"
+          q() { mariadb -h coach-db -u root -N -e "$1"; }
+          q "DROP DATABASE IF EXISTS coach_restore; CREATE DATABASE coach_restore"
+          gunzip -c "$f" | mariadb -h coach-db -u root coach_restore
+          bad=0
+          for t in $(q "SELECT table_name FROM information_schema.tables WHERE table_schema='coach_restore' ORDER BY 1"); do
+            a=$(q "SELECT COUNT(*) FROM coach_restore.\`$t\`"); b=$(q "SELECT COUNT(*) FROM coach.\`$t\`")
+            echo "$t : dump $a, base $b"
+            [ "$a" = "$b" ] || bad=1
+          done
+          q "DROP DATABASE coach_restore"
+          [ "$bad" = 0 ] && echo "OK : restauration complète" || echo "ÉCARTS : écritures entre le dump et le contrôle, ou dump incomplet"
+      env:
+        - name: DB_ROOT_PASSWORD
+          valueFrom: { secretKeyRef: { name: coach-secrets, key: DB_ROOT_PASSWORD } }
+      volumeMounts:
+        - { name: backups, mountPath: /backups, readOnly: true }
+      resources:
+        requests: { cpu: 50m, memory: 64Mi }
+        limits: { memory: 256Mi }
+  volumes:
+    - name: backups
+      persistentVolumeClaim: { claimName: coach-db-backups }

@@ -31,7 +31,7 @@
 | T24 | Journal par repas, glucides sur la courbe | P3 | E13, E14, CA13, CA14 | `public/` | T23 | fait (10/12/2026) : carte Repas (Coach), totaux par repas et par jour à part du frigo, traits de repas avec glucides sur la courbe, repas à la limite de la fenêtre testé ; à vérifier sur staging |
 | T25 `[P]` | Tendance du poids, tour de taille | P3 | E16, CA16 | `public/` | T22 | fait (10/12/2026) : poids Apple Santé fusionné (D-35), lissage exponentiel et moyenne sur 7 jours ; tour de taille déjà saisissable ; à vérifier sur données réelles |
 | T26 | `/code-review`, validation | P3 | CA13, CA14, CA16 | — | T23 à T25 | fait : revue (5 constats, 4 corrigés, 1 laissé), validée le 10/12/2026 (D-37) |
-| T27 | Passage en prod, clé prod au séquestre `[J]`, restauration à blanc, staging à 0 | P4 | E2, tous les CA | `jjoly-infra/apps/coach/prod/` | T26 | à faire |
+| T27 | Passage en prod, clé prod au séquestre `[J]`, restauration à blanc, staging à 0 | P4 | E2, tous les CA | `jjoly-infra/apps/coach/prod/` | T26 | en cours : runbook prêt, étapes à lancer par Jonathan |
 | T28 | Strava cardio seulement, échange côté serveur vérifié | P1 | E18 | `strava.go` | T9 | fait : WeightTraining et Crossfit exclus (test Go, exécuté en CI faute de MariaDB locale) ; musculation déjà importée non purgée |
 
 ## Vérification de cohérence (10/12/2026)
@@ -54,3 +54,4 @@
 | P1 | 2 journées de session | 10/12/2026 09:20 | 10/12/2026 09:56 | ≈ 36 min d'horloge système (contexte compacté au milieu, chiffre à prendre avec réserve) | très en dessous de l'estimation ; un tiers du temps sur la clé de signature et le runner e2e |
 | P2 | 2 journées de session | 10/12/2026 09:58 | code fini le 10/12/2026 à 10:25 ; jalon en attente de T17 | ≈ 27 min d'horloge pour le code et la revue | très en dessous de l'estimation ; reste le jalon réel |
 | P3 | 1,5 journée de session | 10/12/2026 12:27 | 10/12/2026 14:17 | 1 h 50 | démarrée avant le jalon de P2 (D-34) ; codée et relue à 12:47, validée (D-37) |
+| P4 | — | 10/12/2026 14:20 | — | — | lancée (D-38) ; runbook `2026_12_10_bascule-prod.md` |
