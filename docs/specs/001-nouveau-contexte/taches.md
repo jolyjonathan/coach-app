@@ -27,10 +27,10 @@
 | T21 | Export RGPD complet, suppression totale, contrôle des requêtes sortantes | P2 | E12, CA12 | `data.go`, tests | T18 | fait : glucose dans l'export, effacé avec le compte (erreur remontée) ; seul envoi sortant porteur de données = frigo, sans glucose (test) |
 | T22b | Carte connecteurs réduite à Health Auto Export, dernière réception visible (D-31) | P2 | glucose | serveur physio et glucose, interface | T17 | faite (10/12/2026) |
 | T22 | `/code-review` + revue de sécurité de l'ingestion, validation | P2 | CA8 à CA12 | — | T17 à T21 | en cours : revue faite (6 constats, 5 corrigés, 1 à arbitrer : politique de confidentialité) ; reste T17 et le jalon sur staging |
-| T23 | Script d'import Ciqual (xlsx), table `foods`, cache Open Food Facts | P3 | E13, CA13 | `scripts/`, `foods.go`, tests | T22 | codée (10/12/2026) : Ciqual 2025 embarquée en lecture seule, Open Food Facts par code-barres avec cache `foods_off` (D-36) ; tests Go exécutés en CI |
-| T24 | Journal par repas, glucides sur la courbe | P3 | E13, E14, CA13, CA14 | `public/` | T23 | codée (10/12/2026) : carte Repas (Coach), totaux par repas et par jour à part du frigo, traits de repas avec glucides sur la courbe, repas à la limite de la fenêtre testé ; à vérifier sur staging |
-| T25 `[P]` | Tendance du poids, tour de taille | P3 | E16, CA16 | `public/` | T22 | codée (10/12/2026) : poids Apple Santé fusionné (D-35), lissage exponentiel et moyenne sur 7 jours ; tour de taille déjà saisissable ; à vérifier sur données réelles |
-| T26 | `/code-review`, validation | P3 | CA13, CA14, CA16 | — | T23 à T25 | revue faite (5 constats, 4 corrigés, 1 laissé) ; validation à faire |
+| T23 | Script d'import Ciqual (xlsx), table `foods`, cache Open Food Facts | P3 | E13, CA13 | `scripts/`, `foods.go`, tests | T22 | fait (10/12/2026) : Ciqual 2025 embarquée en lecture seule, Open Food Facts par code-barres avec cache `foods_off` (D-36) ; tests Go exécutés en CI |
+| T24 | Journal par repas, glucides sur la courbe | P3 | E13, E14, CA13, CA14 | `public/` | T23 | fait (10/12/2026) : carte Repas (Coach), totaux par repas et par jour à part du frigo, traits de repas avec glucides sur la courbe, repas à la limite de la fenêtre testé ; à vérifier sur staging |
+| T25 `[P]` | Tendance du poids, tour de taille | P3 | E16, CA16 | `public/` | T22 | fait (10/12/2026) : poids Apple Santé fusionné (D-35), lissage exponentiel et moyenne sur 7 jours ; tour de taille déjà saisissable ; à vérifier sur données réelles |
+| T26 | `/code-review`, validation | P3 | CA13, CA14, CA16 | — | T23 à T25 | fait : revue (5 constats, 4 corrigés, 1 laissé), validée le 10/12/2026 (D-37) |
 | T27 | Passage en prod, clé prod au séquestre `[J]`, restauration à blanc, staging à 0 | P4 | E2, tous les CA | `jjoly-infra/apps/coach/prod/` | T26 | à faire |
 | T28 | Strava cardio seulement, échange côté serveur vérifié | P1 | E18 | `strava.go` | T9 | fait : WeightTraining et Crossfit exclus (test Go, exécuté en CI faute de MariaDB locale) ; musculation déjà importée non purgée |
 
@@ -53,4 +53,4 @@
 | P0 | ½ journée (≈ 4 h) | 10/12/2026 08:17 | 10/12/2026 09:13 | ≈ 1 h (temps machine) ; hors session, temps de Jonathan non mesuré | ≈ −3 h ; la moitié du temps est passée sur des pannes hors code (Flux, signature, iCloud) |
 | P1 | 2 journées de session | 10/12/2026 09:20 | 10/12/2026 09:56 | ≈ 36 min d'horloge système (contexte compacté au milieu, chiffre à prendre avec réserve) | très en dessous de l'estimation ; un tiers du temps sur la clé de signature et le runner e2e |
 | P2 | 2 journées de session | 10/12/2026 09:58 | code fini le 10/12/2026 à 10:25 ; jalon en attente de T17 | ≈ 27 min d'horloge pour le code et la revue | très en dessous de l'estimation ; reste le jalon réel |
-| P3 | 1,5 journée de session | 10/12/2026 12:27 | — | — | démarrée avant le jalon de P2 (D-34) ; codée et relue à 12:47, en attente d'essai sur staging |
+| P3 | 1,5 journée de session | 10/12/2026 12:27 | 10/12/2026 14:17 | 1 h 50 | démarrée avant le jalon de P2 (D-34) ; codée et relue à 12:47, validée (D-37) |
