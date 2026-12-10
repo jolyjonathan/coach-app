@@ -31,3 +31,4 @@
 | D-27 | 10/12/2026 | Phase 1 validée après essai sur staging | Jonathan : « Phase 1 validée » |
 | D-28 | 10/12/2026 | Lancement de la phase 2 (glucose en contexte) ; le code avance sur données synthétiques (CA8) en attendant l'achat de Health Auto Export (T17, D-20) | Jonathan : « lance P2 » |
 | D-29 | 10/12/2026 | Le glucose est ajouté à la politique de confidentialité sans changer de version : pas de nouveau consentement demandé | Jonathan : « Oui, sans nouvelle version » |
+| D-30 | 10/12/2026 | Health Auto Export Premium acheté (29,99 € une fois) ; envoi vers coach par l'automatisation REST de l'app iPhone. La synchronisation vers Mac (dossier iCloud Drive) n'est pas utilisée : elle recopierait les données de santé hors de l'instance | Jonathan : « j'ai pris premium » |
