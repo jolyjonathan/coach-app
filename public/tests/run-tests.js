@@ -386,6 +386,8 @@ test('CA9: fenêtres séance, 24 h et nuit suivante', () => {
   eq(new Date(w.night.start).getHours(), 23);
   eq(w.night.end - w.night.start, 8 * 3600000);
   truthy(w.session.start < w.session.end);
+  eq(w.before.end, w.session.start);
+  eq(w.before.end - w.before.start, 3600000);
   const late = new Date(2026, 11, 11, 0, 30).getTime();
   eq(new Date(G.nightAfter(late).end).getHours(), 7);
   const lateEve = new Date(2026, 11, 10, 23, 40).getTime();

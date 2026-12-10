@@ -959,6 +959,7 @@
   .glucose-chart{width:100%;height:auto;display:block;margin:8px 0 4px}
   .glucose-chart .g-line{fill:none;stroke:var(--accent);stroke-width:1.6}
   .glucose-chart .g-session{fill:var(--accent);opacity:.12}
+  .glucose-chart .g-before{fill:var(--mut);opacity:.10}
   .glucose-chart .g-night{fill:var(--txt-soft);opacity:.12}
   .glucose-chart .g-gap{fill:var(--warn);opacity:.15}
   .glucose-chart .g-th{stroke:var(--txt-soft);stroke-dasharray:3 3;stroke-width:1}

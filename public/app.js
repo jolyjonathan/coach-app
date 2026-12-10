@@ -2040,7 +2040,9 @@ const HAE_SETTINGS = [
   ['Type', 'REST API, format JSON, version v2'],
   ['Indicateurs', 'Glycémie, Variabilité de la FC, FC au repos, Analyse du sommeil, Énergie active'],
   ['Résumer les données', 'désactivé'],
-  ['Plage de dates', 'Depuis la dernière synchronisation'],
+  ['Plage de dates', "une plage glissante d'au moins 2 jours (pas « Depuis la dernière synchronisation » : "
+    + "un capteur qui écrit dans Santé avec retard verrait ses mesures ignorées ; les doublons sont sans effet)"],
+  ['Fréquence', 'toutes les 15 minutes suffit'],
 ];
 
 function haeReceiptHtml(status) {

@@ -7,6 +7,7 @@
   const H = 60 * MIN;
   const GAP = 30 * MIN;
   const CAP = 15 * MIN;
+  const BEFORE = 60 * MIN;
   const DISCLAIMER = 'Ceci n\'est pas un avis médical.';
 
   const ts = (x) => (x instanceof Date ? x.getTime() : Date.parse(x));
@@ -35,6 +36,7 @@
   function windowsFor(h) {
     const s = sessionWindow(h);
     return {
+      before: { start: s.start - BEFORE, end: s.start },
       session: { start: s.start, end: s.end },
       after24: { start: s.end, end: s.end + 24 * H },
       night: nightAfter(s.end),
@@ -98,8 +100,8 @@
     }
     const line = (v, cls) => v > 0 ? `<line class="${cls}" x1="${P}" x2="${W - P}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/>` : '';
     const gapMarks = gaps(samples, from, to).map(g => band(g.from, g.to, 'g-gap')).join('');
-    return `<svg class="glucose-chart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Courbe de glycémie de la séance et des 24 heures suivantes">
-      ${band(w.session.start, w.session.end, 'g-session')}${band(w.night.start, w.night.end, 'g-night')}${gapMarks}
+    return `<svg class="glucose-chart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Courbe de glycémie de l'heure précédant la séance, de la séance et des 24 heures suivantes">
+      ${band(w.before.start, w.before.end, 'g-before')}${band(w.session.start, w.session.end, 'g-session')}${band(w.night.start, w.night.end, 'g-night')}${gapMarks}
       ${line(th.low, 'g-th')}${line(th.high, 'g-th')}
       <path class="g-line" d="${path}"/>
       <text class="g-lab" x="${P}" y="${Hh - 4}">${fmtTime(from)}</text>
@@ -122,7 +124,7 @@
 
   async function renderForSession(el, h, profile, fetcher) {
     const w = windowsFor(h);
-    const from = w.session.start - 30 * MIN;
+    const from = w.before.start;
     const to = Math.min(w.after24.end, Date.now());
     if (!(to > from)) { el.innerHTML = '<p class="mut">Séance sans horodatage exploitable.</p>'; return; }
     el.innerHTML = '<p class="mut">Chargement…</p>';
@@ -145,7 +147,7 @@
       ? `<p class="mut" style="font-size:12px">${g.length} trou${g.length > 1 ? 's' : ''} de plus de 30 min sans mesure (zones hachurées).</p>`
       : '';
     el.innerHTML = chartSvg(samples, from, to, w, th) +
-      '<p class="mut" style="font-size:12px">Bande claire : séance. Bande sombre : nuit suivante. Lignes : tes seuils.</p>' +
+      '<p class="mut" style="font-size:12px">Bande grise : l\'heure avant la séance. Bande claire : séance. Bande sombre : nuit suivante. Lignes : tes seuils.</p>' +
       gapTxt + summaryHtml(samples, w, th) +
       `<p class="mut" style="font-size:12px;margin-top:6px">${DISCLAIMER}</p>`;
   }
