@@ -630,11 +630,19 @@ func handlePhysioListIntegrations(w http.ResponseWriter, r *http.Request) {
 	if u.PhysioWebhookSecret != "" {
 		// L'URL est suffisante — pas besoin d'exposer le secret seul.
 		// Le client construit l'URL à partir de l'origine courante.
-		out["webhook"] = map[string]any{
+		wh := map[string]any{
 			"enabled": true,
 			"path":    fmt.Sprintf("/api/physio/webhook/%s/%s", u.ID, u.PhysioWebhookSecret),
-			"hint":    "POST JSON {date, hrv, sleep, rhr} (single ou array). Secret immutable jusqu'à rotation.",
 		}
+		physioMu.Lock()
+		if t, ok := u.PhysioLastSync["webhook"]; ok && !t.IsZero() {
+			wh["lastSync"] = t.UTC()
+		}
+		physioMu.Unlock()
+		if rc, err := glucoseReceiptFor(uid, time.Now().UTC()); err == nil {
+			wh["glucose"] = rc
+		}
+		out["webhook"] = wh
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"integrations": out})
 }

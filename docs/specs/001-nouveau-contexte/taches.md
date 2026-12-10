@@ -25,6 +25,7 @@
 | T19 | API de période et de bilan (seuils, trous) | P2 | E9, E11, CA9, CA11 | `glucose.go`, tests | T18 | fait : `GET /api/glucose` (8 jours au plus, consentement exigé), trous de plus de 30 min, bilan pondéré si seuils |
 | T20 | Courbe séance + 24 h + nuit, check-list, réglage des seuils, bilan | P2 | E9, E10, E11, CA9 à CA11 | `public/app.js`, nouveau `public/glucose.js` | T19 | fait : `public/glucose.js`, courbe sur une séance passée (Historique), check-list avant séance, seuils vides par défaut, bilan avec la mention « pas un avis médical » |
 | T21 | Export RGPD complet, suppression totale, contrôle des requêtes sortantes | P2 | E12, CA12 | `data.go`, tests | T18 | fait : glucose dans l'export, effacé avec le compte (erreur remontée) ; seul envoi sortant porteur de données = frigo, sans glucose (test) |
+| T22b | Carte connecteurs réduite à Health Auto Export, dernière réception visible (D-31) | P2 | glucose | serveur physio et glucose, interface | T17 | en cours |
 | T22 | `/code-review` + revue de sécurité de l'ingestion, validation | P2 | CA8 à CA12 | — | T17 à T21 | en cours : revue faite (6 constats, 5 corrigés, 1 à arbitrer : politique de confidentialité) ; reste T17 et le jalon sur staging |
 | T23 | Script d'import Ciqual (xlsx), table `foods`, cache Open Food Facts | P3 | E13, CA13 | `scripts/`, `foods.go`, tests | T22 | à faire |
 | T24 | Journal par repas, glucides sur la courbe | P3 | E13, E14, CA13, CA14 | `public/` | T23 | à faire |

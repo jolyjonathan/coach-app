@@ -2029,13 +2029,34 @@ const PROVIDERS = [
     docUrl: 'https://fridge.jjoly.eu',
   },
   {
-    id: 'applehealth', name: 'Apple Health', kind: 'webhook',
+    id: 'hae', name: 'Apple Santé · Health Auto Export', kind: 'hae',
     icon: '', brandColor: '#000', bg: '#000', fg: '#fff', appleStyle: true,
-    description: 'iPhone / Apple Watch via un Raccourci iOS gratuit. Configuration une fois, push quotidien automatique.',
-    docUrl: 'https://support.apple.com/guide/shortcuts/welcome/ios',
-    connectFn: 'physioAppleHealthGuide',
+    description: "L'app Health Auto Export envoie glycémie, VFC, FC au repos, sommeil "
+      + "et énergie active vers coach. Génère l'URL, colle-la dans une automatisation REST de l'app.",
   },
 ];
+
+const HAE_SETTINGS = [
+  ['Type', 'REST API, format JSON, version v2'],
+  ['Indicateurs', 'Glycémie, Variabilité de la FC, FC au repos, Analyse du sommeil, Énergie active'],
+  ['Résumer les données', 'désactivé'],
+  ['Plage de dates', 'Depuis la dernière synchronisation'],
+];
+
+function haeReceiptHtml(status) {
+  const g = status.glucose || {};
+  const parts = [];
+  parts.push(status.lastSync
+    ? 'Dernière réception ' + relativeTime(Date.parse(status.lastSync))
+    : 'Aucun envoi reçu pour l\'instant');
+  if (g.total) {
+    parts.push(`glycémie : ${g.last24h || 0} mesure(s) sur 24 h, ${g.total} au total`);
+    if (g.lastSample) parts.push('dernière mesure ' + relativeTime(Date.parse(g.lastSample)));
+  } else if (status.lastSync) {
+    parts.push('aucune mesure de glycémie reçue');
+  }
+  return parts.map(escapeHtml).join(' · ');
+}
 
 // physioFetchIntegrations — récupère le statut auprès du serveur.
 async function physioFetchIntegrations() {
@@ -2110,6 +2131,37 @@ function physioProviderCard(p, status, webhookUrl) {
                 style="font-size:11px;padding:4px 8px;color:var(--mut)">déconnecter</button>
       </div>
       <div class="mut" style="font-size:11px;margin-top:6px">${escapeHtml(lastSyncTxt)}</div>`;
+  } else if (p.kind === 'hae') {
+    // L'URL contient le secret : elle n'est pas affichée, seulement copiable.
+    const settings = HAE_SETTINGS.map(([k, v]) =>
+      `<li><strong>${escapeHtml(k)}</strong> : ${escapeHtml(v)}</li>`).join('');
+    const guide = `
+      <details style="margin-top:8px;font-size:11.5px">
+        <summary class="mut" style="cursor:pointer">Réglages à reprendre dans Health Auto Export</summary>
+        <ul style="margin:6px 0 0;padding-left:18px;line-height:1.5">${settings}</ul>
+      </details>`;
+    if (status && status.enabled) {
+      actionHtml = `
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+          <button type="button" data-action="webhook-copy" class="sec" style="font-size:12px;padding:4px 10px;flex:1">📋 Copier l'URL</button>
+          <button type="button" data-action="webhook-rotate" class="sec" style="font-size:11px;padding:4px 8px;color:var(--warn)">🔄 Régénérer</button>
+          <button type="button" data-action="webhook-disable" class="sec" style="font-size:11px;padding:4px 8px;color:var(--mut)">révoquer</button>
+        </div>
+        <code data-webhook-url hidden>${escapeHtml(webhookUrl)}</code>
+        <div class="mut" data-hae-receipt style="font-size:11px">${haeReceiptHtml(status)}</div>
+        ${guide}`;
+    } else {
+      actionHtml = `
+        <button type="button" data-action="webhook-enable" class="provider-connect-btn"
+                style="display:flex;align-items:center;gap:10px;padding:10px 14px;
+                       background:${escapeHtml(p.bg)};color:${escapeHtml(p.fg)};
+                       border:1px solid var(--line);border-radius:6px;
+                       font-size:13px;font-weight:500;cursor:pointer;width:100%;
+                       justify-content:center">
+          ${iconSvg}<span>Générer l'URL de réception</span>
+        </button>
+        ${guide}`;
+    }
   } else if (isWebhookProvider && p.id === 'webhook') {
     // Card webhook générique — boutons activer/copier/rotate/désactiver.
     if (status && status.enabled) {
@@ -2239,7 +2291,7 @@ async function physioRender() {
 
   const cards = PROVIDERS.map(p => {
     let status = null;
-    if (p.id === 'webhook') status = wh;
+    if (p.id === 'webhook' || p.id === 'hae') status = wh;
     else if (p.id === 'fridge') status = fridgeStatus;
     else if (p.connector) status = integ[p.connector] || { enabled: false };
     return physioProviderCard(p, status, webhookUrl);
@@ -2247,14 +2299,17 @@ async function physioRender() {
 
   body.innerHTML = `
     <p class="mut" style="font-size:11.5px;margin:0 0 10px;line-height:1.5">
-      Connecte Strava et Apple Health. Les données (activités, HRV, sommeil, FC repos)
-      arrivent automatiquement et alimentent le score de readiness composite. Tu n'as
-      qu'une connexion à faire — ensuite c'est totalement transparent.
+      Les données de santé arrivent par Health Auto Export ; Strava apporte les
+      activités cardio. La saisie manuelle et l'import CSV restent disponibles en secours.
     </p>
     ${cards}`;
 
-  // Wire global event delegation.
-  body.addEventListener('click', physioCardActionDelegate);
+  // physioRender est rappelé après chaque action : un seul écouteur, sinon
+  // chaque clic déclencherait l'action autant de fois que de rendus.
+  if (!body.dataset.wired) {
+    body.addEventListener('click', physioCardActionDelegate);
+    body.dataset.wired = '1';
+  }
 }
 
 // physioCardActionDelegate — gestionnaire unique pour tous les boutons des
@@ -2591,9 +2646,9 @@ async function physioWebhookEnable() {
 }
 
 async function physioWebhookRotate() {
-  const ok = await openConfirm('Rotate le secret webhook ?',
-    "L'ancienne URL deviendra invalide immédiatement. Les services qui l'utilisent devront être reconfigurés.",
-    { confirmLabel: 'Rotate', cancelLabel: 'Annuler', danger: true });
+  const ok = await openConfirm("Régénérer l'URL de réception ?",
+    "L'ancienne URL cessera de fonctionner tout de suite : il faudra coller la nouvelle dans Health Auto Export.",
+    { confirmLabel: 'Régénérer', cancelLabel: 'Annuler', danger: true });
   if (!ok) return;
   try {
     await api('POST', '/api/physio/integrations/webhook');
@@ -2605,8 +2660,8 @@ async function physioWebhookRotate() {
 }
 
 async function physioWebhookDisable() {
-  const ok = await openConfirm('Désactiver le webhook ?',
-    "L'URL ne fonctionnera plus. Les push entrants seront refusés (404).",
+  const ok = await openConfirm("Révoquer l'URL de réception ?",
+    "Health Auto Export ne pourra plus rien envoyer tant qu'une nouvelle URL n'aura pas été générée.",
     { confirmLabel: 'Désactiver', cancelLabel: 'Annuler' });
   if (!ok) return;
   try {
@@ -2623,15 +2678,7 @@ async function physioCopyWebhookUrl(url) {
     await navigator.clipboard.writeText(url);
     showToast('URL copiée', { variant: 'success' });
   } catch (e) {
-    // Fallback : sélectionner le code pour copy manuel.
-    const el = document.getElementById('physioWebhookUrl');
-    if (el) {
-      const range = document.createRange();
-      range.selectNode(el);
-      window.getSelection().removeAllRanges();
-      window.getSelection().addRange(range);
-    }
-    showToast('Sélectionne et copie', { variant: 'info' });
+    window.prompt('Copie cette URL dans Health Auto Export :', url);
   }
 }
 

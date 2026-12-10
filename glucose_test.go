@@ -81,6 +81,13 @@ func TestGlucoseWebhookStoresEncryptedIdempotentAndIsErasable(t *testing.T) {
 		}
 	}
 
+	integ := doJSON(t, mux, http.MethodGet, "/api/physio/integrations", nil, cookies, "")
+	wh, _ := integ.body["integrations"].(map[string]any)["webhook"].(map[string]any)
+	rc, _ := wh["glucose"].(map[string]any)
+	if wh["lastSync"] == nil || rc["total"] != float64(4) || rc["last24h"] != float64(4) || rc["lastSample"] == nil {
+		t.Fatalf("dernière réception : %v", wh)
+	}
+
 	var n int
 	if err := dbConn.QueryRow(`SELECT COUNT(*) FROM glucose_samples WHERE user_id=?`, uid).Scan(&n); err != nil || n != 4 {
 		t.Fatalf("CA8 : %d lignes après deux envois (err %v), 4 attendues", n, err)

@@ -142,6 +142,7 @@ func newTestServer(t *testing.T) (*http.ServeMux, func()) {
 	mux.HandleFunc("DELETE /api/admin/users/{id}", requireAdmin(require2FA(handleAdminDeleteUser)))
 	mux.HandleFunc("GET /api/admin/users/{id}/data", requireAdmin(require2FA(handleAdminGetUserData)))
 	mux.HandleFunc("GET /api/glucose", requireAuth(require2FA(handleGlucoseRange)))
+	mux.HandleFunc("GET /api/physio/integrations", requireAuth(require2FA(handlePhysioListIntegrations)))
 	mux.HandleFunc("POST /api/physio/webhook/{uid}/{secret}", handlePhysioWebhook)
 
 	// Plusieurs handlers lancent les écritures disque en goroutine

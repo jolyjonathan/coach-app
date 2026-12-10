@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"math"
@@ -329,4 +330,26 @@ func hasHealthConsent(uid string) bool {
 	defer usersMu.RUnlock()
 	u := usersByID[uid]
 	return u != nil && u.HealthConsent != nil && u.HealthConsent.Version == CurrentPrivacyVersion
+}
+
+type glucoseReceipt struct {
+	Last24h    int        `json:"last24h"`
+	Total      int        `json:"total"`
+	LastSample *time.Time `json:"lastSample,omitempty"`
+}
+
+func glucoseReceiptFor(uid string, now time.Time) (glucoseReceipt, error) {
+	var out glucoseReceipt
+	var last sql.NullTime
+	err := dbConn.QueryRow(`SELECT COUNT(*), COALESCE(SUM(ts >= ?),0), MAX(ts)
+		FROM glucose_samples WHERE user_id=?`, now.Add(-24*time.Hour), uid).
+		Scan(&out.Total, &out.Last24h, &last)
+	if err != nil {
+		return out, err
+	}
+	if last.Valid {
+		t := last.Time.UTC()
+		out.LastSample = &t
+	}
+	return out, nil
 }
