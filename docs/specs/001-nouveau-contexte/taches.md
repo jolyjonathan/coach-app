@@ -11,7 +11,7 @@
 | T5 `[P]` | Drapeaux de modules (serveur + interface), inscription publique fermée, compte unique | P0 | E2, R8 | `main.go`, `auth.go`, `public/app.js`, `public/index.html` | — | fait : inscription déjà fermée par défaut, Oura derrière COACH_ENABLE_OURA, FEATURES côté interface (fb906e8, 546e3d3) |
 | T6 `[P]` | Supprimer le test de temps de réaction | P0 | E7, CA7 | `public/app.js`, `public/gamification.js`, `public/science.js` | — | fait : test après chaque série et PVT hebdo coupés (546e3d3, 8ebaff6) ; code mort runReactTest/runTapTest à nettoyer en P1 |
 | T7 | Chiffrement AES-GCM du blob `workouts` + test « illisible sans clé » | P0 | E12, CA12 | `sqlstore.go`, `helpers.go`, tests | T3 | fait (49ad18f, 8ebaff6) ; tests à jouer avec MariaDB (CI ou local) |
-| T8 | Réveil de staging (replica 1, base neuve, Secret de clé) `[J]` pour le push d'infra | P0 | E2, CA2 | `jjoly-infra/apps/coach/staging/` | T2, T4, T7 | à faire |
+| T8 | Réveil de staging (replica 1, base neuve, Secret de clé) `[J]` pour le push d'infra | P0 | E2, CA2 | `jjoly-infra/apps/coach/staging/` | T2, T4, T7 | fait le 10/12/2026 : staging en ligne sur S2 (`healthz` 200, image `sha-40d0702`), base neuve, compte admin créé par bootstrap SOPS ; Flux débloqué (commits non signés), release signée (40d0702) |
 | T9 | Revue `/code-review` de la phase 0, validation | P0 | — | — | T1 à T8 | revue faite : 7 constats, 6 corrigés, 1 reporté en P1 ; validation après staging |
 | T10 | Modèle de série : `rir`, muscles et coefficients du catalogue | P1 | E3, CA3 | `public/exercises-data.js`, `public/core.js` | T9 | à faire |
 | T11 | Volume par muscle et par semaine, alerte réglable (30) | P1 | E4, CA3, CA4 | `public/programming.js`, tests | T10 | à faire |

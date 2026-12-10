@@ -24,3 +24,5 @@
 | D-20 | 10/12/2026 | Health Auto Export Premium nécessaire pour l'export REST : achat à décider par Jonathan avant la phase 2 | Vérification web |
 | D-21 | 10/12/2026 | Plan validé, phase 0 lancée | Jonathan |
 | D-22 | 10/12/2026 | L'archive de migration du 27/11/2026 (volumes coach de l'ancienne prod) tient lieu de dump archivé (D-14) : la base coach sur S2 part vide | Constat, migration S2 |
+| D-23 | 10/12/2026 | La release de coach-app signe ses commits de déploiement dans jjoly-infra (secret `INFRA_SIGNING_KEY`), comme le site : Flux refuse tout commit non signé | Incident du réveil de staging |
+| D-24 | 10/12/2026 | Compte admin de staging créé par `COACH_ADMIN_EMAIL` et `COACH_ADMIN_PASSWORD` dans le secret SOPS de staging ; l'ancien mot de passe était perdu et la base est neuve | Jonathan |
