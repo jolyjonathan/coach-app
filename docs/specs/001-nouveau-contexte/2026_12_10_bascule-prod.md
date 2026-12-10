@@ -1,8 +1,16 @@
 # Phase 4 : bascule en production (T27, D-38)
 
+> **Abandonné le 10/12/2026 (D-40)** : le projet est arrêté et archivé. Ce runbook a été suivi jusqu'à l'étape 4.
+
 L'ordre compte. La production ne doit jamais redémarrer sur l'image v0.2.5, et aucune donnée réelle n'y entre avant que la nouvelle clé de chiffrement soit au séquestre. Chaque bloc est une seule commande, à lancer par Jonathan. Les blocs marqués « contrôle » ne modifient rien.
 
 ## 0. Préalables
+
+Tunnel vers l'API de S2, à rouvrir après chaque redémarrage du Mac (voir [[infra-perso]]) :
+
+```bash
+ssh -fN -L 6445:127.0.0.1:6443 jjoly-s2
+```
 
 Contrôle : la CI du dernier commit de `main` est verte. Il faut le SHA complet, car `gh run list --commit` n'accepte pas l'abrégé.
 
@@ -19,7 +27,7 @@ dig +short coach.jjoly.eu staging.coach.jjoly.eu
 Contrôle : l'état actuel du namespace `prod` sur S2. Le résultat attendu ne montre aucun pod et aucun PVC `coach-db` déjà rempli (D-22 : la base part vide). Si un PVC `data-coach-db-0` existe déjà, s'arrêter et le signaler avant d'aller plus loin.
 
 ```bash
-kubectl -n prod get pvc,pods,certificate,cronjob
+kubectl --kubeconfig ~/.kube/jjoly-s2.yaml -n prod get pvc,pods,certificate,cronjob
 ```
 
 ## 1. Image de production v0.3.0
@@ -84,7 +92,7 @@ cd ~/dev/jjoly-infra && git add apps/coach/prod/kustomization.yaml secrets/coach
 Contrôle : il faut attendre la réconciliation de Flux, quelques minutes. `coach-db-0` et `coach-app-…` doivent passer à `Running`, et le certificat à `True`.
 
 ```bash
-kubectl -n prod get pods,certificate
+kubectl --kubeconfig ~/.kube/jjoly-s2.yaml -n prod get pods,certificate
 ```
 
 ## 5. Premier accès
@@ -105,19 +113,19 @@ kubectl -n prod get pods,certificate
 La fin de la veille réactive le CronJob, qui tourne chaque nuit à 03:00 UTC. Il faut aussi lancer un premier dump tout de suite, après la première réception de glycémie, pour que le contrôle porte sur des données chiffrées réelles.
 
 ```bash
-kubectl -n prod create job coach-db-backup-manual --from=cronjob/coach-db-backup && kubectl -n prod wait --for=condition=complete job/coach-db-backup-manual --timeout=300s && kubectl -n prod logs job/coach-db-backup-manual
+kubectl --kubeconfig ~/.kube/jjoly-s2.yaml -n prod create job coach-db-backup-manual --from=cronjob/coach-db-backup && kubectl --kubeconfig ~/.kube/jjoly-s2.yaml -n prod wait --for=condition=complete job/coach-db-backup-manual --timeout=300s && kubectl --kubeconfig ~/.kube/jjoly-s2.yaml -n prod logs job/coach-db-backup-manual
 ```
 
 Le pod `scripts/restore-test-pod.yaml` vérifie l'empreinte du dump, le restaure dans une base jetable, compare le nombre de lignes table par table avec la base vivante, puis supprime la base jetable. Les mots de passe sont lus dans le secret par le pod lui-même.
 
 ```bash
-cd /Users/itsjonjo/Documents/Claude/infra-perso/coach-app && kubectl -n prod apply -f scripts/restore-test-pod.yaml && kubectl -n prod wait --for=jsonpath='{.status.phase}'=Succeeded pod/coach-restore-test --timeout=300s; kubectl -n prod logs pod/coach-restore-test
+cd /Users/itsjonjo/Documents/Claude/infra-perso/coach-app && kubectl --kubeconfig ~/.kube/jjoly-s2.yaml -n prod apply -f scripts/restore-test-pod.yaml && kubectl --kubeconfig ~/.kube/jjoly-s2.yaml -n prod wait --for=jsonpath='{.status.phase}'=Succeeded pod/coach-restore-test --timeout=300s; kubectl --kubeconfig ~/.kube/jjoly-s2.yaml -n prod logs pod/coach-restore-test
 ```
 
 Le résultat attendu se termine par `OK : restauration complète`. Ensuite, nettoyer :
 
 ```bash
-kubectl -n prod delete pod coach-restore-test && kubectl -n prod delete job coach-db-backup-manual
+kubectl --kubeconfig ~/.kube/jjoly-s2.yaml -n prod delete pod coach-restore-test && kubectl --kubeconfig ~/.kube/jjoly-s2.yaml -n prod delete job coach-db-backup-manual
 ```
 
 ## 8. Critères rejoués en prod

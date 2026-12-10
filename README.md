@@ -1,5 +1,7 @@
 # Coach Adaptatif
 
+> **Archivé le 10/12/2026.** Le projet n'est plus utilisé ni maintenu. L'instance est arrêtée (0 réplique en prod et en staging) ; un dump chiffré des bases est conservé hors du dépôt. Le code reste consultable en lecture seule.
+
 Application web auto-hébergée d'entraînement musculaire adaptatif. Backend
 Go monolithique, frontend SPA vanilla JS sans build step. Stockage fichiers
 JSON sur disque, pas de base de données.
