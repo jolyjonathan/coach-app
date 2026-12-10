@@ -12,7 +12,7 @@
 | T6 `[P]` | Supprimer le test de temps de réaction | P0 | E7, CA7 | `public/app.js`, `public/gamification.js`, `public/science.js` | — | fait : test après chaque série et PVT hebdo coupés (546e3d3, 8ebaff6) ; code mort runReactTest/runTapTest à nettoyer en P1 |
 | T7 | Chiffrement AES-GCM du blob `workouts` + test « illisible sans clé » | P0 | E12, CA12 | `sqlstore.go`, `helpers.go`, tests | T3 | fait (49ad18f, 8ebaff6) ; tests à jouer avec MariaDB (CI ou local) |
 | T8 | Réveil de staging (replica 1, base neuve, Secret de clé) `[J]` pour le push d'infra | P0 | E2, CA2 | `jjoly-infra/apps/coach/staging/` | T2, T4, T7 | fait le 10/12/2026 : staging en ligne sur S2 (`healthz` 200, image `sha-40d0702`), base neuve, compte admin créé par bootstrap SOPS ; Flux débloqué (commits non signés), release signée (40d0702) |
-| T9 | Revue `/code-review` de la phase 0, validation | P0 | — | — | T1 à T8 | revue faite : 7 constats, 6 corrigés, 1 reporté en P1 ; validation après staging |
+| T9 | Revue `/code-review` de la phase 0, validation | P0 | — | — | T1 à T8 | revue faite (7 constats, 6 corrigés, 1 reporté en P1) ; recette staging le 10/12/2026 : CA12 vérifié (blob `ENC:v1:`), connexion admin OK ; validation de Jonathan attendue |
 | T10 | Modèle de série : `rir`, muscles et coefficients du catalogue | P1 | E3, CA3 | `public/exercises-data.js`, `public/core.js` | T9 | à faire |
 | T11 | Volume par muscle et par semaine, alerte réglable (30) | P1 | E4, CA3, CA4 | `public/programming.js`, tests | T10 | à faire |
 | T12 | Double progression, repos 90 s, RIR cible | P1 | E5, CA5 | `public/programming.js`, `public/app.js` | T10 | à faire |
@@ -49,4 +49,4 @@
 
 | Phase | Estimation | Début | Fin | Temps réel | Écart |
 |---|---|---|---|---|---|
-| P0 | ½ journée (≈ 4 h) | 10/12/2026 08:17 | — | — | — |
+| P0 | ½ journée (≈ 4 h) | 10/12/2026 08:17 | 10/12/2026 09:13 | ≈ 1 h (temps machine) ; hors session, temps de Jonathan non mesuré | ≈ −3 h ; la moitié du temps est passée sur des pannes hors code (Flux, signature, iCloud) |
