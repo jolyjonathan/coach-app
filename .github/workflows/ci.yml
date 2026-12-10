@@ -142,7 +142,7 @@ jobs:
   # -----------------------------------------------------------
   e2e:
     name: E2E (Playwright)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Playwright ne gère pas encore Chromium sur 26.04
     needs: [go, js]
     # Le binaire lancé par Playwright requiert MariaDB (COACH_DB). La config
     # webServer (e2e/playwright.config.js) pointe par défaut sur coach_e2e.
