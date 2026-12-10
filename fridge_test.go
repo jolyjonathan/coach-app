@@ -131,14 +131,17 @@ func TestFormatEnvoyeAuFrigo(t *testing.T) {
 // il ne redeviendra jamais valide de lui-même.
 func TestLienMortDistingueDunePanne(t *testing.T) {
 	for _, code := range []int{http.StatusUnauthorized, http.StatusNotFound} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(code)
-		}))
-		err := envoyerAuFrigo("https://fridge.jjoly.eu/api/coach/push/1/x", fridgePayload{})
-		srv.Close()
-		if err == nil || !strings.Contains(err.Error(), "régénère") {
-			t.Errorf("code %d : message peu actionnable (%v)", code, err)
-		}
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(code)
+			}))
+			defer srv.Close()
+			detourner(t, srv)
+			err := envoyerAuFrigo("https://fridge.jjoly.eu/api/coach/push/1/x", fridgePayload{})
+			if err == nil || !strings.Contains(err.Error(), "régénère") {
+				t.Errorf("code %d : message peu actionnable (%v)", code, err)
+			}
+		})
 	}
 }
 
