@@ -627,6 +627,31 @@ test('Science.hooperReadiness: index ≥22 → label caution ou low', () => {
   truthy(r.label === 'caution' || r.label === 'low');
 });
 
+// --- Poids : fusion des sources, lissage, moyenne 7 j (E16, CA16, D-35) ---
+test('CA16: sept pesées Apple Santé → tendance lissée et moyenne sur 7 jours', () => {
+  const physio = [];
+  for (let i = 0; i < 7; i++) physio.push({ date: '2026-12-0' + (i + 1), bodyMassKg: 80 + (i % 2 ? 1 : -1), bodyMassSrc: 'health' });
+  const series = Sci.mergeWeights([], physio);
+  eq(series.length, 7);
+  const ema = Sci.weightEMA(series);
+  eq(ema.length, 7);
+  truthy(Math.abs(ema[6] - 80) < 1);
+  const avg = Sci.weightAvg7(series, '2026-12-07');
+  eq(avg.n, 7);
+  truthy(Math.abs(avg.kg - 79.86) < 0.01);
+});
+test('D-35: Apple Santé > saisie manuelle > frigo pour un même jour', () => {
+  const s = Sci.mergeWeights([{ date: '2026-12-01', kg: 81 }, { date: '2026-12-02', kg: 82 }],
+    [{ date: '2026-12-01', bodyMassKg: 80, bodyMassSrc: 'health' }, { date: '2026-12-02', bodyMassKg: 90 }, { date: '2026-12-03', bodyMassKg: 79 }]);
+  eq(s.map(w => w.kg).join(','), '80,82,79');
+  eq(s.map(w => w.src).join(','), 'health,manual,other');
+});
+test('weightEMA: un trou de plusieurs jours pèse plus qu\'un jour', () => {
+  const one = Sci.weightEMA([{ date: '2026-12-01', kg: 80 }, { date: '2026-12-02', kg: 90 }])[1];
+  const ten = Sci.weightEMA([{ date: '2026-12-01', kg: 80 }, { date: '2026-12-11', kg: 90 }])[1];
+  truthy(ten > one);
+});
+
 // --- bodyWeightTrend (Hall 2011) ---
 test('Science.bodyWeightTrend: rejette si <3 points', () => {
   eq(Sci.bodyWeightTrend([{date:'2026-01-01', kg:80}, {date:'2026-01-02', kg:79}]), null);

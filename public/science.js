@@ -240,6 +240,47 @@
     };
   }
 
+  // Série de poids fusionnée (E16, D-35) : par jour, une pesée Apple Santé
+  // fait foi, puis la saisie manuelle, puis une autre source (frigo).
+  function mergeWeights(manual, physio) {
+    const byDate = {};
+    const put = (date, kg, src, rank) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || !(kg >= 20 && kg <= 300)) return;
+      if (!byDate[date] || byDate[date].rank > rank) byDate[date] = { date, kg: +kg, src, rank };
+    };
+    (physio || []).forEach(p => p && p.bodyMassKg && put(p.date, +p.bodyMassKg,
+      p.bodyMassSrc === 'health' ? 'health' : 'other', p.bodyMassSrc === 'health' ? 0 : 2));
+    (manual || []).forEach(w => w && put(w.date, +w.kg, 'manual', 1));
+    return Object.keys(byDate).sort().map(d => ({ date: d, kg: byDate[d].kg, src: byDate[d].src }));
+  }
+
+  // Lissage exponentiel tenant compte des jours sans pesée : alpha est
+  // l'effet d'une journée, appliqué autant de fois qu'il s'en est écoulé.
+  function weightEMA(series, alphaPerDay) {
+    const a = alphaPerDay || 0.1;
+    let prev = null, prevT = null;
+    return (series || []).map(w => {
+      const t = Date.parse(w.date);
+      if (prev === null) { prev = +w.kg; prevT = t; return prev; }
+      const days = Math.max(1, Math.round((t - prevT) / 86400000));
+      const k = 1 - Math.pow(1 - a, days);
+      prev = prev + k * (+w.kg - prev);
+      prevT = t;
+      return prev;
+    });
+  }
+
+  // Moyenne des pesées des 7 jours se terminant à endDate (inclus).
+  function weightAvg7(series, endDate) {
+    const end = Date.parse(endDate);
+    const vals = (series || []).filter(w => {
+      const t = Date.parse(w.date);
+      return t <= end && t > end - 7 * 86400000;
+    }).map(w => +w.kg);
+    if (!vals.length) return null;
+    return { kg: vals.reduce((x, y) => x + y, 0) / vals.length, n: vals.length };
+  }
+
   function proteinTargets(bodyWeightKg, mealsPerDay) {
     if (!bodyWeightKg || bodyWeightKg <= 0) return null;
     const meals = Math.max(2, Math.min(6, mealsPerDay || 4));
@@ -686,6 +727,7 @@
     hooperIndex, hooperReadiness,
     // Body comp
     movingAverage, linearRegression, bodyWeightTrend, proteinTargets,
+    mergeWeights, weightEMA, weightAvg7,
     // PVT
     pvtAnalyze,
     // Asymétries

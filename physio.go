@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"regexp"
 	"sort"
@@ -85,6 +86,11 @@ type PhysioEntry struct {
 	KcalIntake  float64 `json:"kcalIntake,omitempty"`  // kcal ingérées
 	ProteinG    float64 `json:"proteinG,omitempty"`    // protéines, grammes
 	IntakeBasis string  `json:"intakeBasis,omitempty"` // "reel" uniquement
+
+	// fromHealth : l'entrée vient d'Apple Santé (Health Auto Export). Jamais
+	// lu depuis le JSON entrant, pour qu'un autre émetteur ne puisse pas s'en
+	// réclamer. Sert à la priorité du poids (D-35).
+	fromHealth bool
 }
 
 // fetchOuraSleep récupère les périodes de sommeil sur la fenêtre [start, end].
@@ -641,6 +647,8 @@ func handlePhysioListIntegrations(w http.ResponseWriter, r *http.Request) {
 		physioMu.Unlock()
 		if rc, err := glucoseReceiptFor(uid, time.Now().UTC()); err == nil {
 			wh["glucose"] = rc
+		} else {
+			log.Printf("glucose receipt uid=%s: %v", uid, err)
 		}
 		out["webhook"] = wh
 	}
@@ -909,6 +917,9 @@ func handlePhysioWebhook(w http.ResponseWriter, r *http.Request) {
 						writeErr(w, http.StatusBadRequest, "Apple Health format : "+err.Error())
 						return
 					}
+					for i := range ahae {
+						ahae[i].fromHealth = true
+					}
 					entries = ahae
 					if len(entries) > 1000 {
 						writeErr(w, http.StatusRequestEntityTooLarge, "max 1000 entries / requête")
@@ -1061,8 +1072,15 @@ func mergePhysioIntoData(uid string, incoming []PhysioEntry) error {
 		if e.AvgHR > 0 {
 			entry["avgHR"] = e.AvgHR
 		}
-		if e.BodyMassKg > 0 {
+		// D-35 : une pesée Apple Santé fait foi ; une autre source ne la
+		// remplace pas, mais comble les jours sans pesée Apple Santé.
+		if e.BodyMassKg > 0 && (e.fromHealth || entry["bodyMassSrc"] != "health") {
 			entry["bodyMassKg"] = e.BodyMassKg
+			if e.fromHealth {
+				entry["bodyMassSrc"] = "health"
+			} else {
+				delete(entry, "bodyMassSrc")
+			}
 		}
 		if e.BodyFatPct > 0 {
 			entry["bodyFatPct"] = e.BodyFatPct

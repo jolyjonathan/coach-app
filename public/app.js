@@ -1737,7 +1737,10 @@ function renderBodySparkline() {
   const box = document.getElementById('bodyWeightSparkline');
   const last = document.getElementById('bodyLastEntry');
   if (!box) return;
-  const ws = S.body.weights;
+  // E16 : pesées manuelles et pesées Apple Santé fusionnées (D-35).
+  const ws = window.Science
+    ? window.Science.mergeWeights(S.body.weights, S.body.physio)
+    : S.body.weights;
   if (ws.length === 0) {
     box.innerHTML = '<p class="mut" style="font-size:13px;margin:8px 0;text-align:center">Aucune pesée. Logge ta première pesée pour voir la courbe.</p>';
     if (last) last.textContent = '';
@@ -1746,7 +1749,7 @@ function renderBodySparkline() {
   // Tri chronologique défensif.
   const sorted = [...ws].sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
   const values = sorted.map(w => +w.kg);
-  const ma = movingAverage(values, 4);
+  const ma = window.Science ? window.Science.weightEMA(sorted) : movingAverage(values, 4);
   const minV = Math.min.apply(null, values.concat(ma));
   const maxV = Math.max.apply(null, values.concat(ma));
   const range = Math.max(0.5, maxV - minV);
@@ -1815,8 +1818,15 @@ function renderBodySparkline() {
         </span>`;
       }
     }
-    last.innerHTML = `Dernière pesée : <strong>${(+lastEntry.kg).toFixed(1)} kg</strong> le ${escapeHtml(lastTxt)}.
-      30j : ${fmtD(d30)} · 90j : ${fmtD(d90)}.${trendHtml}`;
+    let smoothHtml = '';
+    if (window.Science) {
+      const avg7 = window.Science.weightAvg7(sorted, lastEntry.date);
+      smoothHtml = `<br>Tendance lissée : <strong>${ma[ma.length - 1].toFixed(1)} kg</strong>`
+        + (avg7 ? ` · moyenne sur 7 jours : <strong>${avg7.kg.toFixed(1)} kg</strong> (${avg7.n} pesée${avg7.n > 1 ? 's' : ''})` : '');
+    }
+    const srcTxt = lastEntry.src === 'health' ? ' (Apple Santé)' : '';
+    last.innerHTML = `Dernière pesée : <strong>${(+lastEntry.kg).toFixed(1)} kg</strong> le ${escapeHtml(lastTxt)}${srcTxt}.
+      30j : ${fmtD(d30)} · 90j : ${fmtD(d90)}.${smoothHtml}${trendHtml}`;
   }
 }
 
@@ -2038,7 +2048,7 @@ const PROVIDERS = [
 
 const HAE_SETTINGS = [
   ['Type', 'REST API, format JSON, version v2'],
-  ['Indicateurs', 'Glycémie, Variabilité de la FC, FC au repos, Analyse du sommeil, Énergie active'],
+  ['Indicateurs', 'Glycémie, Variabilité de la FC, FC au repos, Analyse du sommeil, Énergie active, Poids'],
   ['Résumer les données', 'désactivé'],
   ['Plage de dates', "une plage glissante d'au moins 2 jours (pas « Depuis la dernière synchronisation » : "
     + "un capteur qui écrit dans Santé avec retard verrait ses mesures ignorées ; les doublons sont sans effet)"],

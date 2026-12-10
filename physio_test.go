@@ -122,3 +122,37 @@ func readDataFile(t *testing.T, uid string) map[string]any {
 	}
 	return v
 }
+
+func TestMergePhysioWeightPrefersAppleHealth(t *testing.T) {
+	resetDBTables(t)
+	uid := "b1b2c3d4e5f60718"
+	weightOf := func(date string) any {
+		b := readDataFile(t, uid)
+		body, _ := b["body"].(map[string]any)
+		arr, _ := body["physio"].([]any)
+		for _, p := range arr {
+			if pm, ok := p.(map[string]any); ok && pm["date"] == date {
+				return pm["bodyMassKg"]
+			}
+		}
+		return nil
+	}
+	if err := mergePhysioIntoData(uid, []PhysioEntry{{Date: "2026-12-10", BodyMassKg: 80, fromHealth: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := mergePhysioIntoData(uid, []PhysioEntry{{Date: "2026-12-10", BodyMassKg: 82}, {Date: "2026-12-09", BodyMassKg: 81}}); err != nil {
+		t.Fatal(err)
+	}
+	if w := weightOf("2026-12-10"); w != float64(80) {
+		t.Fatalf("pesée Apple Santé remplacée par le frigo : %v", w)
+	}
+	if w := weightOf("2026-12-09"); w != float64(81) {
+		t.Fatalf("jour sans pesée Apple Santé non comblé : %v", w)
+	}
+	if err := mergePhysioIntoData(uid, []PhysioEntry{{Date: "2026-12-09", BodyMassKg: 80.5, fromHealth: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if w := weightOf("2026-12-09"); w != 80.5 {
+		t.Fatalf("pesée Apple Santé arrivée après le frigo non prise : %v", w)
+	}
+}
