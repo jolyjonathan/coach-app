@@ -22,6 +22,7 @@ var (
 	listenAddr    = "127.0.0.1:8080"
 	trustProxy    = false
 	allowReg      = true
+	enableOura    = false
 	twofaRequired = true // default: 2FA mandatory; opt-out via COACH_2FA_REQUIRED=0
 )
 
@@ -44,6 +45,7 @@ func main() {
 	// Public registration is OFF by default — admins create accounts.
 	// Operators can re-open it by setting COACH_ALLOW_REGISTRATION=1.
 	allowReg = getenv("COACH_ALLOW_REGISTRATION", "0") == "1"
+	enableOura = getenv("COACH_ENABLE_OURA", "0") == "1"
 	// 2FA is REQUIRED by default. Operators with a deliberate reason
 	// (closed network, single-user lab, etc.) can disable with
 	// COACH_2FA_REQUIRED=0. When required and a user hasn't enrolled,
@@ -141,16 +143,20 @@ func main() {
 	// path-level constant-time. Voir physio.go pour les handlers.
 	mux.HandleFunc("GET /api/physio/integrations",
 		requireAuth(require2FA(handlePhysioListIntegrations)))
-	mux.HandleFunc("POST /api/physio/integrations/oura",
-		rateLimit("physio_set", 20, 5*time.Minute, requireAuth(require2FA(handlePhysioSetOura))))
-	mux.HandleFunc("DELETE /api/physio/integrations/oura",
-		rateLimit("physio_set", 20, 5*time.Minute, requireAuth(require2FA(handlePhysioRemoveOura))))
+	if enableOura {
+		mux.HandleFunc("POST /api/physio/integrations/oura",
+			rateLimit("physio_set", 20, 5*time.Minute, requireAuth(require2FA(handlePhysioSetOura))))
+		mux.HandleFunc("DELETE /api/physio/integrations/oura",
+			rateLimit("physio_set", 20, 5*time.Minute, requireAuth(require2FA(handlePhysioRemoveOura))))
+	}
 	mux.HandleFunc("POST /api/physio/integrations/webhook",
 		rateLimit("physio_set", 20, 5*time.Minute, requireAuth(require2FA(handlePhysioRotateWebhook))))
 	mux.HandleFunc("DELETE /api/physio/integrations/webhook",
 		rateLimit("physio_set", 20, 5*time.Minute, requireAuth(require2FA(handlePhysioRevokeWebhook))))
-	mux.HandleFunc("POST /api/physio/sync",
-		rateLimit("physio_sync", 30, 1*time.Hour, requireAuth(require2FA(handlePhysioSync))))
+	if enableOura {
+		mux.HandleFunc("POST /api/physio/sync",
+			rateLimit("physio_sync", 30, 1*time.Hour, requireAuth(require2FA(handlePhysioSync))))
+	}
 	// Webhook : sans auth de session — validé par {uid, secret} path. Rate
 	// limit serré (un push externe légitime fait 1-4 calls/jour).
 	mux.HandleFunc("POST /api/physio/webhook/{uid}/{secret}",

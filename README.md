@@ -106,6 +106,7 @@ de chaque user.
 | `COACH_PUBLIC` | `./public` | Frontend statique |
 | `COACH_TRUST_PROXY` | `0` | Si `1`, lit `X-Forwarded-For` (mettre à 1 derrière nginx/Cloudflare) |
 | `COACH_ALLOW_REGISTRATION` | `0` | Si `1`, ouvre `/api/register` au public |
+| `COACH_ENABLE_OURA` | `0` | Si `1`, réactive les routes de l'intégration Oura (désactivée depuis la reprise du 10/12/2026) |
 | `COACH_2FA_REQUIRED` | `1` | Si `0`, désactive l'obligation 2FA |
 | `COACH_ADMIN_EMAIL` | — | Bootstrap : crée/promeut cet email en admin |
 | `COACH_ADMIN_PASSWORD` | — | Mot de passe associé (rotated à chaque restart) |
