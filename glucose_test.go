@@ -152,3 +152,40 @@ func TestFridgePayloadCarriesNoGlucose(t *testing.T) {
 		t.Fatalf("charge frigo avec du glucose : %s", s)
 	}
 }
+
+func TestGlucoseWebhookAcceptsBatchAboveGlobalBodyCap(t *testing.T) {
+	mux, cleanup := newTestServer(t)
+	defer cleanup()
+	handler := maxBody(1 << 20)(mux)
+	email := "glucose-gros@example.test"
+	registerAndLogin(t, mux, email, "Glucose-Test-2026!")
+	usersMu.Lock()
+	u := usersByEm[email]
+	u.PhysioWebhookSecret = "secret-de-test-gros"
+	uid := u.ID
+	usersMu.Unlock()
+
+	now := time.Now().UTC().Truncate(time.Minute)
+	var pts []string
+	for i := 0; i < 15000; i++ {
+		ts := now.Add(-time.Duration(i) * time.Minute).Format("2006-01-02 15:04:05 -0700")
+		pts = append(pts, fmt.Sprintf(`{"date":%q,"qty":%d,"source":"capteur de glycémie en continu"}`, ts, 100+i%50))
+	}
+	body := ahaeGlucose("mg/dL", pts...)
+	if len(body) <= 1<<20 {
+		t.Fatalf("envoi de test trop petit : %d octets", len(body))
+	}
+	url := "/api/physio/webhook/" + uid + "/secret-de-test-gros"
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, url, strings.NewReader(body)))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"glucose":15000`) {
+		t.Fatalf("envoi de %d octets : %d %s", len(body), rec.Code, rec.Body.String())
+	}
+
+	huge := strings.Repeat(" ", physioWebhookMaxBody+1)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, url, strings.NewReader(huge)))
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("envoi au-delà de la limite : %d %s", rec.Code, rec.Body.String())
+	}
+}

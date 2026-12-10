@@ -857,8 +857,13 @@ func handlePhysioWebhook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "consentement aux données de santé requis")
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, 2<<20))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, physioWebhookMaxBody))
 	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeErr(w, http.StatusRequestEntityTooLarge, "envoi trop volumineux : réduire la période ou les indicateurs")
+			return
+		}
 		writeErr(w, http.StatusBadRequest, "body illisible")
 		return
 	}
@@ -1093,3 +1098,5 @@ func mergePhysioIntoData(uid string, incoming []PhysioEntry) error {
 	body["physio"] = out
 	return saveWorkout(uid, data)
 }
+
+const physioWebhookMaxBody = 8 << 20

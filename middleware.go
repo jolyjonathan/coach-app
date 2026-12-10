@@ -141,11 +141,15 @@ func (l *logRW) WriteHeader(c int) {
 }
 
 // maxBody caps the request body to `max` bytes. Anything larger returns 413
-// once the handler tries to read past the limit.
+// once the handler tries to read past the limit. The physio webhook sets its
+// own, larger cap (physioWebhookMaxBody): a Health Auto Export batch with
+// per-reading glucose easily exceeds 1 MiB.
 func maxBody(max int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r.Body = http.MaxBytesReader(w, r.Body, max)
+			if !strings.HasPrefix(r.URL.Path, "/api/physio/webhook/") {
+				r.Body = http.MaxBytesReader(w, r.Body, max)
+			}
 			next.ServeHTTP(w, r)
 		})
 	}
