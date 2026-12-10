@@ -42,10 +42,11 @@ func userLock(id string) *sync.Mutex {
 // par writeJSONAtomic, sinon les données de santé survivent sur disque
 // jusqu'à 24h+ après la suppression du compte. Best-effort sur le .bak —
 // son absence n'est pas une erreur.
-func deleteUserDataFiles(uid string) {
+func deleteUserDataFiles(uid string) error {
 	// deleteWorkout (sqlstore.go) route vers la base ou les fichiers selon le
 	// backend actif. En mode fichiers, supprime le data file ET son .bak.
 	deleteWorkout(uid)
+	return deleteGlucose(uid)
 }
 
 // --- Handlers ---
@@ -220,6 +221,13 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	glucose, err := loadAllGlucose(uid)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "export impossible")
+		return
+	}
+	glucose = samplesOrEmpty(glucose)
+
 	usersMu.RLock()
 	u := usersByID[uid]
 	var account map[string]any
@@ -250,6 +258,7 @@ func handleExport(w http.ResponseWriter, r *http.Request) {
 		},
 		"account":  account,
 		"workouts": workouts,
+		"glucose":  glucose,
 	}
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

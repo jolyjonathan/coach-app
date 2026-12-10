@@ -124,7 +124,7 @@ try {
 // modularité) — scripts classiques à portée globale partagée, chargés AVANT
 // app.js exactement comme dans index.html.
 for (const mod of ['i18n.js', 'core.js', 'exercises-data.js', 'gamification.js',
-                   'banister.js', 'hypertrophy.js', 'bayesian.js', 'cycle.js', 'blockreview.js']) {
+                   'banister.js', 'hypertrophy.js', 'glucose.js', 'bayesian.js', 'cycle.js', 'blockreview.js']) {
   try {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', mod), 'utf8'),
       sandbox, { filename: mod });
@@ -352,6 +352,44 @@ test('deload: calendrier même sans RPE de séance', () => {
   const hist = [{ date: daysAgoISO(50), sets: [] }, { date: daysAgoISO(2), sets: [] }];
   setState({ history: hist, profile: {} });
   eq(ctx.shouldDeload(hist).deload, true);
+});
+
+// --- Glycémie en contexte (E9 à E11) ---
+test('CA9: trou de plus de 30 min signalé, bords compris', () => {
+  const G = ctx.Glucose, M = 60000, t0 = Date.parse('2026-12-10T10:00:00Z');
+  const s = [0, 5, 10, 50, 55].map(m => ({ t: t0 + m * M, v: 120 }));
+  const g = G.gaps(s, t0, t0 + 60 * M);
+  eq(g.length, 1);
+  eq(g[0].from, t0 + 10 * M);
+  eq(g[0].to, t0 + 50 * M);
+});
+test('CA11: bilan sous et au-dessus des seuils, chaque mesure plafonnée à 15 min', () => {
+  const G = ctx.Glucose, M = 60000, t0 = Date.parse('2026-12-10T10:00:00Z');
+  const s = [{ t: t0, v: 60 }, { t: t0 + 5 * M, v: 120 }, { t: t0 + 10 * M, v: 200 }];
+  const r = G.summarize(s, t0, t0 + 60 * M, 70, 180);
+  eq(r.belowMin, 5);
+  eq(r.aboveMin, 15);
+  eq(r.coveredMin, 25);
+});
+test('CA11: sans seuils, aucun seuil retenu', () => {
+  const th = ctx.Glucose.thresholds({});
+  eq(th.low, 0);
+  eq(th.high, 0);
+  eq(ctx.Glucose.thresholds({ glucoseLow: 5, glucoseHigh: 180 }).low, 0);
+});
+test('CA9: fenêtres séance, 24 h et nuit suivante', () => {
+  const G = ctx.Glucose;
+  const end = new Date(2026, 11, 10, 18, 30).getTime();
+  const h = { date: new Date(end).toISOString(), sets: [{ t: new Date(end - 3600000).toISOString() }, { t: new Date(end).toISOString() }] };
+  const w = G.windowsFor(h);
+  eq(w.after24.end - w.after24.start, 24 * 3600000);
+  eq(new Date(w.night.start).getHours(), 23);
+  eq(w.night.end - w.night.start, 8 * 3600000);
+  truthy(w.session.start < w.session.end);
+  const late = new Date(2026, 11, 11, 0, 30).getTime();
+  eq(new Date(G.nightAfter(late).end).getHours(), 7);
+  const lateEve = new Date(2026, 11, 10, 23, 40).getTime();
+  eq(G.nightAfter(lateEve).start, lateEve);
 });
 
 // --- Deload mixte (E17) ---

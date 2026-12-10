@@ -857,7 +857,7 @@ func handlePhysioWebhook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "consentement aux données de santé requis")
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, 256*1024))
+	body, err := io.ReadAll(io.LimitReader(r.Body, 2<<20))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "body illisible")
 		return
@@ -869,6 +869,7 @@ func handlePhysioWebhook(w http.ResponseWriter, r *http.Request) {
 	//      parseAppleHealthAutoExport pour le détail des mappings.
 	var raw json.RawMessage = body
 	var entries []PhysioEntry
+	glucoseN := 0
 	if len(raw) == 0 {
 		writeErr(w, http.StatusBadRequest, "body vide")
 		return
@@ -896,6 +897,21 @@ func handlePhysioWebhook(w http.ResponseWriter, r *http.Request) {
 						return
 					}
 					entries = ahae
+					if len(entries) > 1000 {
+						writeErr(w, http.StatusRequestEntityTooLarge, "max 1000 entries / requête")
+						return
+					}
+					gs, _ := parseGlucoseFromAHAE(raw, time.Now().UTC())
+					if len(gs) > glucoseMaxPerBatch {
+						writeErr(w, http.StatusRequestEntityTooLarge, "trop d'échantillons de glucose dans un seul envoi")
+						return
+					}
+					if err := storeGlucose(uid, gs); err != nil {
+						metricWebhookErr.Add(1)
+						writeErr(w, http.StatusInternalServerError, "écriture impossible")
+						return
+					}
+					glucoseN = len(gs)
 					break
 				}
 			}
@@ -911,7 +927,7 @@ func handlePhysioWebhook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "format attendu : objet, array ou Apple Health Auto Export")
 		return
 	}
-	if len(entries) == 0 {
+	if len(entries) == 0 && glucoseN == 0 {
 		writeJSON(w, http.StatusOK, map[string]any{"received": 0})
 		return
 	}
@@ -941,10 +957,12 @@ func handlePhysioWebhook(w http.ResponseWriter, r *http.Request) {
 		}
 		clean = append(clean, e)
 	}
-	if err := mergePhysioIntoData(uid, clean); err != nil {
-		metricWebhookErr.Add(1)
-		writeErr(w, http.StatusInternalServerError, "écriture impossible")
-		return
+	if len(clean) > 0 {
+		if err := mergePhysioIntoData(uid, clean); err != nil {
+			metricWebhookErr.Add(1)
+			writeErr(w, http.StatusInternalServerError, "écriture impossible")
+			return
+		}
 	}
 	physioMu.Lock()
 	usersMu.Lock()
@@ -960,6 +978,7 @@ func handlePhysioWebhook(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"received": len(clean),
 		"ignored":  len(entries) - len(clean),
+		"glucose":  glucoseN,
 	})
 }
 

@@ -127,6 +127,7 @@ func main() {
 	mux.HandleFunc("GET /api/data", requireAuth(require2FA(handleLoadData)))
 	mux.HandleFunc("PUT /api/data", requireAuth(require2FA(handleSaveData)))
 	mux.HandleFunc("GET /api/export", requireAuth(require2FA(handleExport)))
+	mux.HandleFunc("GET /api/glucose", rateLimit("glucose", 120, 1*time.Minute, requireAuth(require2FA(handleGlucoseRange))))
 	mux.HandleFunc("POST /api/delete-account", requireAuth(require2FA(handleDeleteAccount)))
 	// RGPD endpoints — recording explicit consent for health data (art. 9.2.a)
 	// and the algorithmic-decision opt-out (art. 22). Both are CSRF-protected

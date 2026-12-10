@@ -29,3 +29,4 @@
 | D-25 | 10/12/2026 | Phase 0 validée, lancement de la phase 1 | Jonathan : « Validé, lancer P1 » |
 | D-26 | 10/12/2026 | Clé SSH dédiée `ci-bot-coach` pour signer les déploiements (privée dans `INFRA_SIGNING_KEY`, publique dans `cles-git-confiance` côté Flux) ; job e2e épinglé sur Ubuntu 24.04 | Le secret contenait une clé inutilisable ; Playwright sans Chromium sur 26.04 |
 | D-27 | 10/12/2026 | Phase 1 validée après essai sur staging | Jonathan : « Phase 1 validée » |
+| D-28 | 10/12/2026 | Lancement de la phase 2 (glucose en contexte) ; le code avance sur données synthétiques (CA8) en attendant l'achat de Health Auto Export (T17, D-20) | Jonathan : « lance P2 » |

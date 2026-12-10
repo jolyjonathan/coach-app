@@ -46,7 +46,7 @@ func TestMain(m *testing.M) {
 // package tournent en série, donc un TRUNCATE global est sûr.
 func resetDBTables(t *testing.T) {
 	t.Helper()
-	for _, tbl := range []string{"users", "sessions", "workouts"} {
+	for _, tbl := range []string{"users", "sessions", "workouts", "glucose_samples"} {
 		if _, err := dbConn.Exec("TRUNCATE TABLE " + tbl); err != nil {
 			t.Fatalf("truncate %s: %v", tbl, err)
 		}

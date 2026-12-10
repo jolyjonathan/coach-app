@@ -959,6 +959,23 @@
       <div id="adjustList"><p class="mut">Aucun ajustement encore. Fais une première séance.</p></div>
     </div>
 
+    <div class="card" id="glucoseSettingsCard">
+      <h2>🩸 Glycémie et séances</h2>
+      <p class="mut" style="font-size:12px;line-height:1.5">
+        Les mesures reçues par Health Auto Export s'affichent sur chaque séance passée (Historique).
+        Les seuils et la check-list sont les tiens : l'app n'en propose aucun et ne donne aucun conseil de traitement.
+        Ceci n'est pas un avis médical.
+      </p>
+      <div class="row mt8" style="gap:8px">
+        <label class="flex1">Seuil bas (mg/dL)<input type="number" id="glucoseLowInput" min="20" max="600" step="1" inputmode="numeric"></label>
+        <label class="flex1">Seuil haut (mg/dL)<input type="number" id="glucoseHighInput" min="20" max="600" step="1" inputmode="numeric"></label>
+      </div>
+      <label class="mt8" style="display:block">Check-list avant séance (un point par ligne)
+        <textarea id="glucoseChecklistInput" rows="4" maxlength="1000"></textarea>
+      </label>
+      <button id="glucoseSaveBtn" type="button" class="sec w-full mt8">Enregistrer</button>
+    </div>
+
     <!-- Guide -->
     <div class="card">
       <h2>📚 Guide des exercices</h2>
@@ -992,6 +1009,10 @@
       <div class="row mt8">
         <button id="sessPauseBtn" type="button" class="sec flex1">⏸ Mettre en pause</button>
       </div>
+    </div>
+    <div class="card hide" id="sessChecklist">
+      <h2>✅ Avant de commencer</h2>
+      <div id="sessChecklistItems"></div>
     </div>
     <div id="sessBody"></div>
     <div class="card hide" id="sessEndBox">
@@ -1170,6 +1191,7 @@
 <script src="/static/snacks.js"></script>
 <script src="/static/programming.js"></script>
 <script src="/static/hypertrophy.js"></script>
+<script src="/static/glucose.js"></script>
 <script src="/static/bayesian.js"></script>
 <script src="/static/banister.js"></script>
 <script src="/static/science.js"></script>

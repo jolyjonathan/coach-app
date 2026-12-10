@@ -374,7 +374,11 @@ func handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) {
 	saveUsers()
 	destroyAllSessionsFor(targetID)
 	// Efface les données workout de l'utilisateur (RGPD art. 17).
-	deleteWorkout(targetID)
+	if err := deleteUserDataFiles(targetID); err != nil {
+		log.Printf("admin delete_user: effacement du glucose impossible : %v", err)
+		writeErr(w, http.StatusInternalServerError, "compte retiré, mais l'effacement du glucose a échoué : relance la suppression des données")
+		return
+	}
 	auditAdmin(r, "delete_user", targetID, "emailHash="+hashEmailForLog(email))
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

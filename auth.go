@@ -1073,7 +1073,11 @@ func handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	// remove data file AND its .bak (RGPD art. 17 — l'effacement doit couvrir
 	// les backups, sinon les données de santé survivent sur disque).
-	deleteUserDataFiles(uid)
+	if err := deleteUserDataFiles(uid); err != nil {
+		log.Printf("delete_account: effacement du glucose impossible : %v", err)
+		writeErr(w, http.StatusInternalServerError, "suppression impossible, réessaie dans un instant")
+		return
+	}
 	// remove user
 	usersMu.Lock()
 	if u2 := usersByID[uid]; u2 != nil {

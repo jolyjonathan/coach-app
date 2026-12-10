@@ -21,11 +21,11 @@
 | T15 | Message de prudence nuit courte / FC de repos haute | P1 | E15, CA15 | `public/app.js` | T9 | fait : bandeau de prudence, séance inchangée (test CA15) |
 | T16 | e2e Playwright d'une séance, `/code-review`, essai réel sur staging, validation | P1 | CA3 à CA7, CA15 | `e2e/` | T10 à T15 | fait : revue (7 constats, 6 corrigés, 1 reporté : purge Strava), 143 tests JS, déployé sur staging (`sha-41eac89`), essai réel fait, validée par Jonathan le 10/12/2026 |
 | T17 | Health Auto Export Premium et automatisation REST vers staging `[J]` | P2 | E8 | iPhone | T16, D-20 | à faire |
-| T18 | Table `glucose_samples`, analyse `blood_glucose`, unités, import idempotent, chiffrement | P2 | E8, E12, CA8 | `physio.go`, `sqlstore.go`, tests | T16 | à faire |
-| T19 | API de période et de bilan (seuils, trous) | P2 | E9, E11, CA9, CA11 | `glucose.go`, tests | T18 | à faire |
-| T20 | Courbe séance + 24 h + nuit, check-list, réglage des seuils, bilan | P2 | E9, E10, E11, CA9 à CA11 | `public/app.js`, nouveau `public/glucose.js` | T19 | à faire |
-| T21 | Export RGPD complet, suppression totale, contrôle des requêtes sortantes | P2 | E12, CA12 | `data.go`, tests | T18 | à faire |
-| T22 | `/code-review` + revue de sécurité de l'ingestion, validation | P2 | CA8 à CA12 | — | T17 à T21 | à faire |
+| T18 | Table `glucose_samples`, analyse `blood_glucose`, unités, import idempotent, chiffrement | P2 | E8, E12, CA8 | `physio.go`, `sqlstore.go`, tests | T16 | fait : table `glucose_samples` (clé utilisateur + horodatage, valeur chiffrée par ligne), `blood_glucose` en mg/dL ou mmol/L, envoi idempotent ; tests Go à confirmer en CI |
+| T19 | API de période et de bilan (seuils, trous) | P2 | E9, E11, CA9, CA11 | `glucose.go`, tests | T18 | fait : `GET /api/glucose` (8 jours au plus, consentement exigé), trous de plus de 30 min, bilan pondéré si seuils |
+| T20 | Courbe séance + 24 h + nuit, check-list, réglage des seuils, bilan | P2 | E9, E10, E11, CA9 à CA11 | `public/app.js`, nouveau `public/glucose.js` | T19 | fait : `public/glucose.js`, courbe sur une séance passée (Historique), check-list avant séance, seuils vides par défaut, bilan avec la mention « pas un avis médical » |
+| T21 | Export RGPD complet, suppression totale, contrôle des requêtes sortantes | P2 | E12, CA12 | `data.go`, tests | T18 | fait : glucose dans l'export, effacé avec le compte (erreur remontée) ; seul envoi sortant porteur de données = frigo, sans glucose (test) |
+| T22 | `/code-review` + revue de sécurité de l'ingestion, validation | P2 | CA8 à CA12 | — | T17 à T21 | en cours : revue faite (6 constats, 5 corrigés, 1 à arbitrer : politique de confidentialité) ; reste T17 et le jalon sur staging |
 | T23 | Script d'import Ciqual (xlsx), table `foods`, cache Open Food Facts | P3 | E13, CA13 | `scripts/`, `foods.go`, tests | T22 | à faire |
 | T24 | Journal par repas, glucides sur la courbe | P3 | E13, E14, CA13, CA14 | `public/` | T23 | à faire |
 | T25 `[P]` | Tendance du poids, tour de taille | P3 | E16, CA16 | `public/` | T22 | à faire |
@@ -51,3 +51,4 @@
 |---|---|---|---|---|---|
 | P0 | ½ journée (≈ 4 h) | 10/12/2026 08:17 | 10/12/2026 09:13 | ≈ 1 h (temps machine) ; hors session, temps de Jonathan non mesuré | ≈ −3 h ; la moitié du temps est passée sur des pannes hors code (Flux, signature, iCloud) |
 | P1 | 2 journées de session | 10/12/2026 09:20 | 10/12/2026 09:56 | ≈ 36 min d'horloge système (contexte compacté au milieu, chiffre à prendre avec réserve) | très en dessous de l'estimation ; un tiers du temps sur la clé de signature et le runner e2e |
+| P2 | 2 journées de session | 10/12/2026 09:58 | — | — | — |

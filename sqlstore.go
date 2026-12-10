@@ -102,7 +102,7 @@ func initSQL() error {
 	if err != nil {
 		return err
 	}
-	for _, stmt := range strings.Split(schemaDDL, ";") {
+	for _, stmt := range strings.Split(schemaDDL+";"+glucoseDDL, ";") {
 		if strings.TrimSpace(stmt) == "" {
 			continue
 		}

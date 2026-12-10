@@ -3771,6 +3771,7 @@ function openCoach() {
   if (!S.profile) { openOnboarding(); return; }
   show('viewCoach');
   renderAdjustments();
+  renderGlucoseSettings();
 }
 
 function openHome() {
@@ -6496,6 +6497,7 @@ function renderSession() {
     `${done}/${totalSets} séries · ${s.exos.length} exos${live.mode === 'circuit' ? ' · une série par exo, tour par tour' : ' · toutes les séries avant de passer'}`;
   document.getElementById('sessBar').style.width = Math.round(done * 100 / totalSets) + '%';
 
+  renderSessionChecklist();
   const body = document.getElementById('sessBody');
   body.innerHTML = '';
 
@@ -8193,7 +8195,7 @@ function renderHistoryList() {
     }
     return;
   }
-  el.innerHTML = S.history.slice().reverse().map(h => {
+  el.innerHTML = S.history.map((h, idx) => ({ h, idx })).reverse().map(({ h, idx }) => {
     const d = new Date(h.date);
     const dateStr = d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
     const pillCls = h.rpe <= 5 ? 'ok' : h.rpe <= 7 ? 'warn' : 'ko';
@@ -8210,8 +8212,76 @@ function renderHistoryList() {
           ? (heldAvg != null ? heldAvg + 's' : '—')
           : (w != null ? w + 'kg' : '—');
         return `<tr><td>${escapeHtml(e.name)}</td><td>${sets.length}/${e.sets}</td><td>${display}</td></tr>`;
-      }).join('')}</table></details>`;
+      }).join('')}</table>
+      <button type="button" class="lnk glucose-load" data-hidx="${idx}">🩸 Voir la glycémie</button>
+      <div class="glucose-box" id="glucoseBox${idx}"></div></details>`;
   }).join('');
+  el.querySelectorAll('.glucose-load').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = +btn.dataset.hidx;
+      const box = document.getElementById('glucoseBox' + idx);
+      const h = S.history[idx];
+      if (!box || !h || !window.Glucose) return;
+      btn.remove();
+      window.Glucose.renderForSession(box, h, S.profile, (path) => api('GET', path));
+    });
+  });
+}
+
+function renderGlucoseSettings() {
+  const p = S.profile || {};
+  const low = document.getElementById('glucoseLowInput');
+  const high = document.getElementById('glucoseHighInput');
+  const list = document.getElementById('glucoseChecklistInput');
+  if (!low || !high || !list) return;
+  low.value = p.glucoseLow || '';
+  high.value = p.glucoseHigh || '';
+  list.value = (Array.isArray(p.glucoseChecklist) ? p.glucoseChecklist : []).join('\n');
+}
+
+document.getElementById('glucoseSaveBtn').addEventListener('click', () => {
+  if (!S.profile) return;
+  const read = (id) => {
+    const raw = document.getElementById(id).value.trim();
+    if (raw === '') return null;
+    const v = Math.round(+raw);
+    return v >= 20 && v <= 600 ? v : NaN;
+  };
+  const low = read('glucoseLowInput');
+  const high = read('glucoseHighInput');
+  if (Number.isNaN(low) || Number.isNaN(high) || (low && high && low >= high)) {
+    showToast('Seuils invalides', { variant: 'error', message: 'Entre 20 et 600 mg/dL, le seuil bas sous le seuil haut.' });
+    return;
+  }
+  S.profile.glucoseLow = low;
+  S.profile.glucoseHigh = high;
+  S.profile.glucoseChecklist = document.getElementById('glucoseChecklistInput').value
+    .split('\n').map(x => x.trim()).filter(Boolean).slice(0, 12).map(x => x.slice(0, 120));
+  queueSave();
+  renderGlucoseSettings();
+  showToast('Enregistré', { variant: 'success' });
+});
+
+// CA10 : la check-list est celle de l'utilisateur, sans aucune valeur mesurée.
+function renderSessionChecklist() {
+  const box = document.getElementById('sessChecklist');
+  const items = document.getElementById('sessChecklistItems');
+  if (!box || !items) return;
+  const list = (S.profile && Array.isArray(S.profile.glucoseChecklist)) ? S.profile.glucoseChecklist : [];
+  const sess = (typeof live !== 'undefined' && live) ? live.s : null;
+  const started = !!(live && Array.isArray(live.sets) && live.sets.length > 0);
+  if (list.length === 0 || !sess || started) { box.classList.add('hide'); return; }
+  const done = new Set(Array.isArray(sess.checklistDone) ? sess.checklistDone : []);
+  items.innerHTML = list.map((txt, i) => `<label class="check-item"><input type="checkbox" data-ci="${i}" ${done.has(i) ? 'checked' : ''}> ${escapeHtml(txt)}</label>`).join('');
+  items.querySelectorAll('input[type=checkbox]').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const s = new Set(Array.isArray(sess.checklistDone) ? sess.checklistDone : []);
+      if (cb.checked) s.add(+cb.dataset.ci); else s.delete(+cb.dataset.ci);
+      sess.checklistDone = [...s];
+      queueSave();
+    });
+  });
+  box.classList.remove('hide');
 }
 
 // "Recommencer le questionnaire" — vraie réinitialisation du profil
