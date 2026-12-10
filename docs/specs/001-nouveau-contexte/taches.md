@@ -5,8 +5,8 @@
 | # | Tâche | Phase | Exigences / CA | Fichiers ou livrable | Dépend de | État |
 |---|---|---|---|---|---|---|
 | T1 | Relevé des exécutions de workflows du 01/03 au 31/03/2026 et des usages de `INFRA_REPO_TOKEN` `[J]` (commande `gh` fournie) | P0 | E1, CA1 | `docs/2026_12_10_releve-ci-trivy.md` | — | à faire |
-| T2 | Épingler toutes les actions par SHA, govulncheck épinglé | P0 | E1, CA1 | `.github/workflows/*.yml` | — | à faire |
-| T3 `[P]` | Go 1.26.x et `x/crypto` à jour, `go test ./...` vert | P0 | E1, CA1 | `go.mod`, `go.sum`, `Dockerfile` | — | à faire |
+| T2 | Épingler toutes les actions par SHA, govulncheck épinglé | P0 | E1, CA1 | `.github/workflows/*.yml` | — | fait (94837c7) ; trivy-action v0.36.0 du 22/04/2026, postérieure à la compromission |
+| T3 `[P]` | Go 1.26.x et `x/crypto` à jour, `go test ./...` vert | P0 | E1, CA1 | `go.mod`, `go.sum`, `Dockerfile` | — | en partie : Go 1.27.4 + image golang:1.27-alpine par digest, tests verts ; x/crypto v0.59.0 à monter par Jonathan (TLS Go bloqué dans le bac à sable) |
 | T4 | Dump daté de la base de prod, restauration à blanc, archivage hors cluster `[J]` | P0 | E2, CA2 | `_sauvegardes/` (hors dépôt) | — | à faire |
 | T5 `[P]` | Drapeaux de modules (serveur + interface), inscription publique fermée, compte unique | P0 | E2, R8 | `main.go`, `auth.go`, `public/app.js`, `public/index.html` | — | à faire |
 | T6 `[P]` | Supprimer le test de temps de réaction | P0 | E7, CA7 | `public/app.js`, `public/gamification.js`, `public/science.js` | — | à faire |
@@ -44,3 +44,9 @@
 | Marqueurs `[À CLARIFIER]` | Aucun |
 | Contradictions spec / plan | Aucune après les amendements D-17 à D-19 |
 | Constitution (règles globales) | Données de santé auto-hébergées, mono-utilisateur, sans finalité médicale ; aucun secret ni donnée réelle dans le dépôt |
+
+## Suivi du temps (règle « code mature »)
+
+| Phase | Estimation | Début | Fin | Temps réel | Écart |
+|---|---|---|---|---|---|
+| P0 | ½ journée (≈ 4 h) | 10/12/2026 08:17 | — | — | — |
