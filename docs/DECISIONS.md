@@ -27,3 +27,4 @@
 | D-23 | 10/12/2026 | La release de coach-app signe ses commits de déploiement dans jjoly-infra (secret `INFRA_SIGNING_KEY`), comme le site : Flux refuse tout commit non signé | Incident du réveil de staging |
 | D-24 | 10/12/2026 | Compte admin de staging créé par `COACH_ADMIN_EMAIL` et `COACH_ADMIN_PASSWORD` dans le secret SOPS de staging ; l'ancien mot de passe était perdu et la base est neuve | Jonathan |
 | D-25 | 10/12/2026 | Phase 0 validée, lancement de la phase 1 | Jonathan : « Validé, lancer P1 » |
+| D-26 | 10/12/2026 | Clé SSH dédiée `ci-bot-coach` pour signer les déploiements (privée dans `INFRA_SIGNING_KEY`, publique dans `cles-git-confiance` côté Flux) ; job e2e épinglé sur Ubuntu 24.04 | Le secret contenait une clé inutilisable ; Playwright sans Chromium sur 26.04 |
