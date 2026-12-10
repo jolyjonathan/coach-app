@@ -8,11 +8,11 @@
 | T2 | Épingler toutes les actions par SHA, govulncheck épinglé | P0 | E1, CA1 | `.github/workflows/*.yml` | — | fait (94837c7) ; trivy-action v0.36.0 du 22/04/2026, postérieure à la compromission |
 | T3 `[P]` | Go 1.26.x et `x/crypto` à jour, `go test ./...` vert | P0 | E1, CA1 | `go.mod`, `go.sum`, `Dockerfile` | — | fait : Go 1.27.4, x/crypto v0.59.0, govulncheck sans vulnérabilité |
 | T4 | Dump daté de la base de prod, restauration à blanc, archivage hors cluster `[J]` | P0 | E2, CA2 | `_sauvegardes/` (hors dépôt) | — | à faire |
-| T5 `[P]` | Drapeaux de modules (serveur + interface), inscription publique fermée, compte unique | P0 | E2, R8 | `main.go`, `auth.go`, `public/app.js`, `public/index.html` | — | à faire |
-| T6 `[P]` | Supprimer le test de temps de réaction | P0 | E7, CA7 | `public/app.js`, `public/gamification.js`, `public/science.js` | — | à faire |
-| T7 | Chiffrement AES-GCM du blob `workouts` + test « illisible sans clé » | P0 | E12, CA12 | `sqlstore.go`, `helpers.go`, tests | T3 | à faire |
+| T5 `[P]` | Drapeaux de modules (serveur + interface), inscription publique fermée, compte unique | P0 | E2, R8 | `main.go`, `auth.go`, `public/app.js`, `public/index.html` | — | fait : inscription déjà fermée par défaut, Oura derrière COACH_ENABLE_OURA, FEATURES côté interface (fb906e8, 546e3d3) |
+| T6 `[P]` | Supprimer le test de temps de réaction | P0 | E7, CA7 | `public/app.js`, `public/gamification.js`, `public/science.js` | — | fait : test après chaque série et PVT hebdo coupés (546e3d3, 8ebaff6) ; code mort runReactTest/runTapTest à nettoyer en P1 |
+| T7 | Chiffrement AES-GCM du blob `workouts` + test « illisible sans clé » | P0 | E12, CA12 | `sqlstore.go`, `helpers.go`, tests | T3 | fait (49ad18f, 8ebaff6) ; tests à jouer avec MariaDB (CI ou local) |
 | T8 | Réveil de staging (replica 1, base neuve, Secret de clé) `[J]` pour le push d'infra | P0 | E2, CA2 | `jjoly-infra/apps/coach/staging/` | T2, T4, T7 | à faire |
-| T9 | Revue `/code-review` de la phase 0, validation | P0 | — | — | T1 à T8 | à faire |
+| T9 | Revue `/code-review` de la phase 0, validation | P0 | — | — | T1 à T8 | revue faite : 7 constats, 6 corrigés, 1 reporté en P1 ; validation après staging |
 | T10 | Modèle de série : `rir`, muscles et coefficients du catalogue | P1 | E3, CA3 | `public/exercises-data.js`, `public/core.js` | T9 | à faire |
 | T11 | Volume par muscle et par semaine, alerte réglable (30) | P1 | E4, CA3, CA4 | `public/programming.js`, tests | T10 | à faire |
 | T12 | Double progression, repos 90 s, RIR cible | P1 | E5, CA5 | `public/programming.js`, `public/app.js` | T10 | à faire |
