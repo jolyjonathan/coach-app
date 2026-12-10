@@ -3,12 +3,23 @@
  * /api/data with optimistic local state + debounced PUTs.
  *
  * Timing philosophy:
- *   - Rep exercise: user logs reps/poids → beep aléatoire post-effort (mesure
- *     fatigue neuro aiguë) → tap test → repos silencieux avec tintement.
- *   - Exo chronométré (planche, gainage) : décompte → beep à 0 → user stoppe
- *     = mesure de fatigue au pic d'effort. Puis tap + repos.
+ *   - Rep exercise: user logs reps/poids → repos silencieux avec tintement.
+ *   - Exo chronométré (planche, gainage) : décompte → beep à 0 → user stoppe.
+ *     Puis repos.
  */
 'use strict';
+
+// Modules désactivés depuis la reprise du 10/12/2026 (spec 001, D-16) : le
+// code reste en place, réactivable en passant le drapeau à true.
+const FEATURES = Object.freeze({
+  autoPeriodization: false,
+  snacks: false,
+  gamification: false,
+  oura: false,
+});
+document.querySelectorAll('[data-feature]').forEach(el => {
+  if (!FEATURES[el.dataset.feature]) el.hidden = true;
+});
 
 /* =================== API CLIENT =================== */
 // getCookie / csrfToken / escapeHtml vivent dans core.js (audit action 3).
@@ -3323,7 +3334,7 @@ function progressiveWeight(exoId, targetReps, mod) {
   // Bloc Issurin : multiplicateur d'intensité applique sur la charge cible.
   // Réalisation +15% / Deload -30% / etc. Appliqué après le bump pour que
   // l'effet de phase domine quand actif.
-  if (S.macrocycle && window.Programming) {
+  if (FEATURES.autoPeriodization && S.macrocycle && window.Programming) {
     const block = window.Programming.blockMods(S.macrocycle, S.history);
     if (block.intMod !== 0) {
       const adj = (prev.weight || 0) * block.intMod;
@@ -3643,7 +3654,7 @@ function generateSession() {
   // Périodisation par blocs (Issurin) : si actif, on applique exoCountMod
   // de la phase courante (réalisation = -2 exos, etc.) et on garde les
   // mods de volume/intensité pour plus bas (sets/reps/charge).
-  const block = (S.macrocycle && window.Programming)
+  const block = (FEATURES.autoPeriodization && S.macrocycle && window.Programming)
     ? window.Programming.blockMods(S.macrocycle, S.history)
     : { volMod: 0, intMod: 0, restMod: 0, exoCountMod: 0 };
   targetCount = Math.max(1, Math.min(8, targetCount + block.exoCountMod));
@@ -4418,7 +4429,7 @@ function renderProgrammingCard() {
          (au lieu de ${escapeHtml(block.phase.label.toLowerCase())}).
        </div>`
     : '';
-  const blockHtml = block
+  const blockHtml = !FEATURES.autoPeriodization ? '' : block
     ? `<div style="margin:10px 0 0;padding:8px 10px;background:var(--bg2);border-radius:6px;font-size:13px">
          <strong>📅 Cycle ${block.cycleNum} · Semaine ${block.weekInCycle}/${block.totalWeeks}</strong> — phase
          <strong style="color:var(--accent)">${escapeHtml(block.phase.label.toLowerCase())}</strong>.<br>
@@ -4605,7 +4616,7 @@ function buildForecastCard(name, exoId, state, traj) {
 
 // currentMacrocycleState — wrapper qui lit S.macrocycle et appelle Programming.
 function currentMacrocycleState() {
-  if (!S.macrocycle || !window.Programming) return null;
+  if (!FEATURES.autoPeriodization || !S.macrocycle || !window.Programming) return null;
   return window.Programming.currentBlockState(S.macrocycle);
 }
 
@@ -5749,7 +5760,6 @@ function renderMiniCharts() {
   const h = S.history;
   const forme = h.map(x => x.formAfter ?? x.formBefore ?? 70);
   const volume = h.map(x => (x.sets || []).reduce((a, s) => a + (s.weight || 0) * (s.reps || 0), 0));
-  const reaction = h.map(x => x.aggReactionMs).filter(x => x != null);
   const mini = (label, vals, color, unit) => {
     if (vals.length < 2) return '';
     const last = vals[vals.length - 1];
@@ -5767,7 +5777,6 @@ function renderMiniCharts() {
   el.innerHTML = `<div class="charts-grid">
     ${mini('Score de forme', forme, '#2d9b83', '')}
     ${mini('Volume (kg×reps)', volume, '#26408b', '')}
-    ${mini('Réaction post-effort', reaction, '#e8954d', 'ms')}
   </div>`;
 }
 
@@ -6410,7 +6419,10 @@ async function launchSnack() {
 }
 
 const _snackBtn = document.getElementById('snackBtn');
-if (_snackBtn) _snackBtn.addEventListener('click', launchSnack);
+if (_snackBtn) {
+  if (FEATURES.snacks) _snackBtn.addEventListener('click', launchSnack);
+  else _snackBtn.hidden = true;
+}
 
 /* =================== LOG RÉTRO D'ACTIVITÉ HORS APP ===================
  * Pour les gens qui font du sport en dehors (cours collectif, course,
@@ -6792,7 +6804,7 @@ function renderSession() {
       `}
       <button class="focus-go" id="focusGo">${e.timed ? '▶ Go — démarre la tenue' : '✓ OK — enchaîner'}</button>
       <div class="mut" style="color:rgba(255,255,255,0.8);font-size:11px;text-align:center;margin-top:8px">
-        Repos ${e.rest}s · test réaction + tap après chaque série
+        Repos ${e.rest}s
       </div>`;
     body.appendChild(card);
     card.querySelector('#focusInfo').addEventListener('click', () => {
@@ -7875,17 +7887,16 @@ async function runStretchProgram(list) {
 }
 
 /* =================== SET LOGGING (immersive flow) =================== */
-// Called from the focus card. Drives: log inputs → reaction test → tap test → rest → advance.
+// Called from the focus card. Drives: log inputs → rest → advance.
+// Le test de temps de réaction après chaque série a été retiré le 10/12/2026
+// (étude E6 : aucun appui scientifique comme marqueur de fatigue).
 async function logSet(i, k) {
   // Petite confirmation haptique : la série est validée. Sur Android le
   // double-tap se sent net, sur iOS la fonction est no-op (pas d'API
   // navigator.vibrate). Les autres confirmations passent par le toast.
   haptic(HAPTIC.set);
   const e = live.s.exos[i];
-  let reps, weight, held = null, heldSecs = null, dropped = null, reactionMs = null, tapMs = null;
-  // 'stop' (test classique) ou 'getup' (temps de se relever sur exo au sol).
-  // Renseigné par runEffortTimer pour les exos timed avec lib.floor === true.
-  let reactionType = null;
+  let reps, weight, held = null, heldSecs = null, dropped = null;
 
   // Capture du côté travaillé (exos unilatéraux). Lecture AVANT le timer
   // d'effort parce que le bouton focusSideRow disparaît dès qu'on bascule
@@ -7898,10 +7909,8 @@ async function logSet(i, k) {
   }
 
   if (e.timed) {
-    // Timed exercise: beep at end of the effort → STOP = reaction under peak fatigue.
     const out = await runEffortTimer(e);
-    held = out.held; heldSecs = out.heldSecs; dropped = out.dropped; reactionMs = out.reactionMs;
-    reactionType = out.reactionType || 'stop';
+    held = out.held; heldSecs = out.heldSecs; dropped = out.dropped;
     reps = heldSecs;
     weight = null;
   } else {
@@ -7915,15 +7924,7 @@ async function logSet(i, k) {
     } else {
       weight = null;
     }
-    // Reaction test IMMEDIATELY after the effort — captures acute CNS fatigue.
-    const out = await runReactTest();
-    reactionMs = out.reactionMs;
-    reactionType = 'stop';
   }
-
-  // Tap test: second CNS/fine-motor check.
-  const tapOut = await runTapTest();
-  tapMs = tapOut.tapMs;
 
   const totalSets = live.s.exos.reduce((a, e) => a + e.sets, 0);
   const isLastOverall = (live.sets.length + 1 === totalSets);
@@ -7937,11 +7938,6 @@ async function logSet(i, k) {
     exoId: e.id, exoIdx: i, setIdx: k,
     reps, weight,
     held, heldSecs, dropped,
-    reactionMs, tapMs,
-    // 'stop' = test classique post-effort, 'getup' = temps pour se relever
-    // après un exo au sol (gainage etc.). Permet, dans l'analyse long terme,
-    // de comparer reactionMs sur des bases homogènes.
-    reactionType,
     // Côté travaillé pour les exos unilatéraux : 'L' (gauche), 'R' (droite),
     // 'B' (les deux). null pour les exos bilatéraux. Permet d'afficher après
     // coup les déséquilibres G/D dans le bilan.
@@ -8075,8 +8071,6 @@ document.getElementById('qSubmit').addEventListener('click', () => {
     durationMin: live.startedAt
       ? Math.min(240, Math.max(1, Math.round((Date.now() - live.startedAt) / 60000)))
       : null,
-    aggReactionMs: avg(live.sets.map(s => s.reactionMs).filter(x => x != null)),
-    aggTapMs: avg(live.sets.map(s => s.tapMs).filter(x => x != null)),
     formBefore: S.formScore,
   };
   const out = adapt(rec);
@@ -8103,14 +8097,6 @@ function adapt(rec) {
   else if (rec.rpe <= 8) { delta -= 3; notes.push('RPE élevé → on maintient sans pousser.'); }
   else { delta -= 7; notes.push('RPE très élevé → deload sur la prochaine.'); }
 
-  if (rec.aggReactionMs != null) {
-    if (rec.aggReactionMs < 350) { delta += 2; notes.push(`Réactions rapides (${rec.aggReactionMs}ms) → bonne fraîcheur.`); }
-    else if (rec.aggReactionMs > 700) { delta -= 3; notes.push(`Réactions lentes (${rec.aggReactionMs}ms) → fatigue neuro.`); }
-  }
-  if (rec.aggTapMs != null) {
-    if (rec.aggTapMs < 500) { delta += 2; notes.push(`Tap test rapide (${rec.aggTapMs}ms) → système nerveux OK.`); }
-    else if (rec.aggTapMs > 1200) { delta -= 3; notes.push(`Tap test lent (${rec.aggTapMs}ms) → fatigue.`); }
-  }
   if (rec.pains && rec.pains.length) {
     delta -= 4;
     notes.push(`Douleurs : ${rec.pains.join(', ')} → exos concernés retirés prochaine séance.`);
@@ -8486,8 +8472,6 @@ function renderProgressCharts() {
   }
   const h = S.history;
   const forme = h.map(x => x.formAfter ?? x.formBefore ?? 70);
-  const reaction = h.map(x => x.aggReactionMs).filter(x => x != null);
-  const tap = h.map(x => x.aggTapMs).filter(x => x != null);
   const rpe = h.map(x => x.rpe);
   const volume = h.map(x => {
     return (x.sets || []).reduce((a, s) => a + (s.weight || 0) * (s.reps || 0), 0);
@@ -8519,8 +8503,6 @@ function renderProgressCharts() {
   el.innerHTML = `
     <div class="charts-grid">
       ${chart('Score de forme', forme, '#2d9b83', '')}
-      ${chart('Réaction post-effort', reaction, '#e8954d', 'ms')}
-      ${chart('Tap test', tap, '#4a6bb0', 'ms')}
       ${chart('RPE ressenti', rpe, '#d89b2c', '/10')}
       ${chart('Volume (kg×reps)', volume, '#26408b', '')}
     </div>
@@ -8558,7 +8540,7 @@ function renderHistoryList() {
     const dateStr = d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
     const pillCls = h.rpe <= 5 ? 'ok' : h.rpe <= 7 ? 'warn' : 'ko';
     return `<details><summary>${escapeHtml(dateStr)} — ${escapeHtml(h.title)} <span class="pill ${pillCls}">RPE ${h.rpe}</span></summary>
-      <p class="mut">Réaction moy : ${h.aggReactionMs ?? '—'}ms · Tap test : ${h.aggTapMs ?? '—'}ms · Énergie ${h.energy}/5 · Humeur ${h.mood}/5</p>
+      <p class="mut">Énergie ${h.energy}/5 · Humeur ${h.mood}/5</p>
       ${h.pains && h.pains.length ? `<p class="mut">Douleurs : ${escapeHtml(h.pains.join(', '))}</p>` : ''}
       ${h.note ? `<p class="mut">Note : ${escapeHtml(h.note)}</p>` : ''}
       <table><tr><th>Exo</th><th>Séries</th><th>Charge moy</th></tr>

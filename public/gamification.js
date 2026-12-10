@@ -9,7 +9,7 @@
  * ============================================================= */
 
 /* =================== GAMIFICATION ENGINE =================== */
-// XP sources: fixed 100/session + volume/10 + form bonus (reaction/tap) + streak multiplier.
+// XP sources: fixed 100/session + volume/10 + clean-session bonus + streak multiplier.
 function computeXP(history) {
   if (!history || history.length === 0) return 0;
   let total = 0;
@@ -32,9 +32,6 @@ function computeXP(history) {
       let xp = 100;
       const vol = (h.sets || []).reduce((a, s) => a + (s.weight || 0) * (s.reps || 0), 0);
       xp += Math.min(300, Math.round(vol / 10));
-      // form bonus: fast reaction + fast tap.
-      if (h.aggReactionMs != null && h.aggReactionMs < 450) xp += 25;
-      if (h.aggTapMs != null && h.aggTapMs < 600) xp += 25;
       // perfect session: RPE <= 7 and no pain.
       if (h.rpe <= 7 && (!h.pains || h.pains.length === 0)) xp += 15;
       total += Math.round(xp * mult);
@@ -171,7 +168,6 @@ function countPRs(history) {
 function computeAchievements() {
   const h = S.history || [];
   const total = h.length;
-  const minReact = h.map(x => x.aggReactionMs).filter(x => x != null).reduce((m, v) => Math.min(m, v), 9999);
   const streak = computeStreak(h);
   const prs = countPRs(h);
   return [
@@ -181,7 +177,6 @@ function computeAchievements() {
     { id: 's25',      icon: '⭐', title: '25 séances', sub: 'Machine',     earned: total >= 25 },
     { id: 'pr1',      icon: '🏆', title: 'Premier PR', sub: 'Record battu', earned: prs >= 1 },
     { id: 'pr5',      icon: '👑', title: '5 PRs',      sub: 'En pleine progression', earned: prs >= 5 },
-    { id: 'react',    icon: '⚡', title: 'Réflexe',    sub: '< 300ms',     earned: minReact < 300 },
     { id: 'streak3',  icon: '🎯', title: 'Streak 3',   sub: '3 séances d\'affilée', earned: streak >= 3 },
     { id: 'streak7',  icon: '🚀', title: 'Streak 7',   sub: '7 séances d\'affilée', earned: streak >= 7 },
   ];

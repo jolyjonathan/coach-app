@@ -1640,3 +1640,6 @@
       scroll-behavior: auto !important;
     }
   }
+
+/* Drapeaux de modules (FEATURES dans app.js) : un élément masqué le reste. */
+[hidden] { display: none !important; }
