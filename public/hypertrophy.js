@@ -283,21 +283,28 @@
   function prudence(physio, nowMs, opts) {
     const o = Object.assign({ shortSleepH: 6, rhrDelta: 7, maxAgeH: 36 }, opts || {});
     const now = nowMs == null ? Date.now() : nowMs;
-    const rows = (physio || []).filter(p => p && p.date).slice().sort((a, b) => a.date < b.date ? -1 : 1);
-    if (rows.length === 0) return null;
-    const last = rows[rows.length - 1];
-    const lastT = Date.parse(last.date + 'T12:00:00');
-    if (Number.isNaN(lastT) || now - lastT > o.maxAgeH * 3600000) return null;
+    const dayT = (p) => Date.parse(String(p.date).slice(0, 10) + 'T12:00:00');
+    const rows = (physio || []).filter(p => p && p.date && !Number.isNaN(dayT(p)))
+      .sort((a, b) => dayT(a) - dayT(b));
+    const fresh = (p) => p && now - dayT(p) <= o.maxAgeH * 3600000;
+    const latest = (key) => {
+      for (let i = rows.length - 1; i >= 0; i--) if (+rows[i][key] > 0) return rows[i];
+      return null;
+    };
     const reasons = [];
-    if (+last.sleep > 0 && +last.sleep < o.shortSleepH) {
-      reasons.push('nuit courte (' + (Math.round(last.sleep * 10) / 10).toString().replace('.', ',') + ' h)');
+    const s = latest('sleep');
+    if (fresh(s) && +s.sleep < o.shortSleepH) {
+      reasons.push('nuit courte (' + (Math.round(s.sleep * 10) / 10).toString().replace('.', ',') + ' h)');
     }
-    const prev = rows.slice(0, -1).filter(p => +p.rhr > 0 && Date.parse(p.date) >= lastT - 28 * DAY);
-    if (+last.rhr > 0 && prev.length >= 5) {
-      const mean = prev.reduce((a, p) => a + +p.rhr, 0) / prev.length;
-      if (+last.rhr >= mean + o.rhrDelta) reasons.push('FC de repos haute (' + Math.round(last.rhr) + ' contre ' + Math.round(mean) + ' bpm en moyenne)');
+    const r = latest('rhr');
+    if (fresh(r)) {
+      const prev = rows.filter(p => p !== r && +p.rhr > 0 && dayT(p) < dayT(r) && dayT(p) >= dayT(r) - 28 * DAY);
+      if (prev.length >= 5) {
+        const mean = prev.reduce((a, p) => a + +p.rhr, 0) / prev.length;
+        if (+r.rhr >= mean + o.rhrDelta) reasons.push('FC de repos haute (' + Math.round(r.rhr) + ' contre ' + Math.round(mean) + ' bpm en moyenne)');
+      }
     }
-    return reasons.length ? { reasons, date: last.date } : null;
+    return reasons.length ? { reasons } : null;
   }
 
   const api = {

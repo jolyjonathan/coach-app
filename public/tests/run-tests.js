@@ -336,6 +336,24 @@ test('prudence: FC de repos haute par rapport aux 28 derniers jours', () => {
   truthy(ctx.Hypertrophy.prudence(rows));
 });
 
+test('CA15: nuit courte vue même si la dernière ligne n\'a pas de sommeil', () => {
+  const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+  truthy(ctx.Hypertrophy.prudence([{ date: day(1), sleep: 5 }, { date: day(0), avgHR: 140 }]));
+});
+test('deload: masqué deux semaines après un deload déclaré', () => {
+  const hist = [];
+  for (let i = 0; i < 60; i += 2) hist.push({ date: daysAgoISO(i), rpe: 8, sets: [] });
+  setState({ history: hist, formScore: 50, profile: { lastDeload: daysAgoISO(3) } });
+  eq(ctx.shouldDeload(hist).deload, false);
+  setState({ history: hist, formScore: 50, profile: {} });
+  eq(ctx.shouldDeload(hist).deload, true);
+});
+test('deload: calendrier même sans RPE de séance', () => {
+  const hist = [{ date: daysAgoISO(50), sets: [] }, { date: daysAgoISO(2), sets: [] }];
+  setState({ history: hist, profile: {} });
+  eq(ctx.shouldDeload(hist).deload, true);
+});
+
 // --- Deload mixte (E17) ---
 test('deload: suggéré après 6 semaines sans deload', () => {
   const now = Date.parse('2026-12-10T12:00:00Z');

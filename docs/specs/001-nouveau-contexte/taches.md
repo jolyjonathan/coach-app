@@ -13,13 +13,13 @@
 | T7 | Chiffrement AES-GCM du blob `workouts` + test « illisible sans clé » | P0 | E12, CA12 | `sqlstore.go`, `helpers.go`, tests | T3 | fait (49ad18f, 8ebaff6) ; tests à jouer avec MariaDB (CI ou local) |
 | T8 | Réveil de staging (replica 1, base neuve, Secret de clé) `[J]` pour le push d'infra | P0 | E2, CA2 | `jjoly-infra/apps/coach/staging/` | T2, T4, T7 | fait le 10/12/2026 : staging en ligne sur S2 (`healthz` 200, image `sha-40d0702`), base neuve, compte admin créé par bootstrap SOPS ; Flux débloqué (commits non signés), release signée (40d0702) |
 | T9 | Revue `/code-review` de la phase 0, validation | P0 | — | — | T1 à T8 | fait : revue (7 constats, 6 corrigés, 1 reporté en P1), recette staging (CA12 `ENC:v1:`), validée par Jonathan le 10/12/2026 (« Validé, lancer P1 ») |
-| T10 | Modèle de série : `rir`, muscles et coefficients du catalogue | P1 | E3, CA3 | `public/exercises-data.js`, `public/core.js` | T9 | à faire |
-| T11 | Volume par muscle et par semaine, alerte réglable (30) | P1 | E4, CA3, CA4 | `public/programming.js`, tests | T10 | à faire |
-| T12 | Double progression, repos 90 s, RIR cible | P1 | E5, CA5 | `public/programming.js`, `public/app.js` | T10 | à faire |
-| T13 `[P]` | e1RM Mayhew/Epley bornés, Kalman corrigé, IC, plateau | P1 | E6, CA6 | `public/bayesian.js`, tests | T10 | à faire |
-| T14 `[P]` | Banister en graphique sRPE 7/28 j, périodisation auto coupée, deload mixte | P1 | E7, E17, CA7 | `public/banister.js`, `public/cycle.js` | T9 | à faire |
-| T15 | Message de prudence nuit courte / FC de repos haute | P1 | E15, CA15 | `public/app.js` | T9 | à faire |
-| T16 | e2e Playwright d'une séance, `/code-review`, essai réel sur staging, validation | P1 | CA3 à CA7, CA15 | `e2e/` | T10 à T15 | à faire |
+| T10 | Modèle de série : `rir`, muscles et coefficients du catalogue | P1 | E3, CA3 | `public/exercises-data.js`, `public/core.js` | T9 | fait : `rir` et horodatage par série, table muscles (direct 1, indirect 0,5) dans `public/hypertrophy.js`, 61 exercices |
+| T11 | Volume par muscle et par semaine, alerte réglable (30) | P1 | E4, CA3, CA4 | `public/programming.js`, tests | T10 | fait : séries dures par muscle sur 7 j glissants, alerte réglable (défaut 30) |
+| T12 | Double progression, repos 90 s, RIR cible | P1 | E5, CA5 | `public/programming.js`, `public/app.js` | T10 | fait : double progression (+2,5 % arrondi au matériel), repos 90 s, chips RIR |
+| T13 `[P]` | e1RM Mayhew/Epley bornés, Kalman corrigé, IC, plateau | P1 | E6, CA6 | `public/bayesian.js`, tests | T10 | fait : Mayhew sur reps + RIR, exclu au-delà de 10 reps effectives ; Kalman une observation par jour, sans TSB ; plateau sur 21 à 28 j |
+| T14 `[P]` | Banister en graphique sRPE 7/28 j, périodisation auto coupée, deload mixte | P1 | E7, E17, CA7 | `public/banister.js`, `public/cycle.js` | T9 | fait : graphique sRPE 7/28 j en lecture seule, carte de périodisation masquée, deload au calendrier ou sur signaux, bouton « J'ai fait mon deload » |
+| T15 | Message de prudence nuit courte / FC de repos haute | P1 | E15, CA15 | `public/app.js` | T9 | fait : bandeau de prudence, séance inchangée (test CA15) |
+| T16 | e2e Playwright d'une séance, `/code-review`, essai réel sur staging, validation | P1 | CA3 à CA7, CA15 | `e2e/` | T10 à T15 | en cours : revue faite (7 constats, 6 corrigés, 1 reporté : purge Strava) ; 143 tests JS ; e2e et essai staging à faire |
 | T17 | Health Auto Export Premium et automatisation REST vers staging `[J]` | P2 | E8 | iPhone | T16, D-20 | à faire |
 | T18 | Table `glucose_samples`, analyse `blood_glucose`, unités, import idempotent, chiffrement | P2 | E8, E12, CA8 | `physio.go`, `sqlstore.go`, tests | T16 | à faire |
 | T19 | API de période et de bilan (seuils, trous) | P2 | E9, E11, CA9, CA11 | `glucose.go`, tests | T18 | à faire |
@@ -31,7 +31,7 @@
 | T25 `[P]` | Tendance du poids, tour de taille | P3 | E16, CA16 | `public/` | T22 | à faire |
 | T26 | `/code-review`, validation | P3 | CA13, CA14, CA16 | — | T23 à T25 | à faire |
 | T27 | Passage en prod, clé prod au séquestre `[J]`, restauration à blanc, staging à 0 | P4 | E2, tous les CA | `jjoly-infra/apps/coach/prod/` | T26 | à faire |
-| T28 | Strava cardio seulement, échange côté serveur vérifié | P1 | E18 | `strava.go` | T9 | à faire |
+| T28 | Strava cardio seulement, échange côté serveur vérifié | P1 | E18 | `strava.go` | T9 | fait : WeightTraining et Crossfit exclus (test Go, exécuté en CI faute de MariaDB locale) ; musculation déjà importée non purgée |
 
 ## Vérification de cohérence (10/12/2026)
 
@@ -50,4 +50,4 @@
 | Phase | Estimation | Début | Fin | Temps réel | Écart |
 |---|---|---|---|---|---|
 | P0 | ½ journée (≈ 4 h) | 10/12/2026 08:17 | 10/12/2026 09:13 | ≈ 1 h (temps machine) ; hors session, temps de Jonathan non mesuré | ≈ −3 h ; la moitié du temps est passée sur des pannes hors code (Flux, signature, iCloud) |
-| P1 | 2 journées de session | 10/12/2026 09:20 | — | — | — |
+| P1 | 2 journées de session | 10/12/2026 09:20 | code et revue finis à 09:34 (horloge système, contexte compacté entre-temps) | — | essai staging restant |

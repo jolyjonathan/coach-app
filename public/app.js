@@ -3703,25 +3703,9 @@ function renderGreeting() {
     }
     nameEl.textContent = 'Salut' + who + ' 👋';
   }
-  // Mini-anneau readiness (Banister composite). Circumference r=24 → 150.8.
-  const bar = document.getElementById('readyRingBar');
-  const val = document.getElementById('readyRingVal');
-  if (bar && val && window.Banister) {
-    ensureBodyState();
-    const r = window.Banister.readiness(S.history, S.body.physio, S.formScore);
-    const score = Math.round(r.score);
-    val.textContent = score;
-    const C = 150.8;
-    bar.setAttribute('stroke-dashoffset', (C * (1 - score / 100)).toFixed(1));
-    bar.setAttribute('stroke', score >= 65 ? 'var(--success)'
-                            : score >= 40 ? 'var(--warn)'
-                            : 'var(--danger)');
-    // a11y (4.1.2) : le nom accessible du bouton porte le SCORE, pas juste
-    // une description générique — un lecteur d'écran annonce la valeur.
-    const ring = document.getElementById('readyRing');
-    if (ring) ring.setAttribute('aria-label',
-      `Readiness du jour : ${score} sur 100. Toucher pour le détail.`);
-  }
+  // Score TSB + physio retiré (spec 001) : la charge n'est plus qu'un constat.
+  const ringEl = document.getElementById('readyRing');
+  if (ringEl) ringEl.hidden = true;
 }
 
 // renderGamification — hero ring XP + quick stats + badges (onglet Tendances).
@@ -3856,8 +3840,7 @@ function openHome() {
   renderPausedSessionHint();
 }
 
-// Spec 001 (E15, CA15) : après une nuit courte ou une FC de repos haute, un
-// message de prudence. La séance proposée reste exactement la même.
+// Message seulement : la séance proposée ne change pas (CA15).
 function renderPrudenceHint() {
   const box = document.getElementById('nextSessionBox');
   if (!box || !window.Hypertrophy) return;
@@ -3882,6 +3865,15 @@ function renderPrudenceHint() {
 // Pure function — takes history + (optional) "now" so tests can pin time.
 // Returns { deload: boolean, reason: string }.
 function shouldDeload(history, nowMs) {
+  const now = nowMs || Date.now();
+  const p = (typeof S !== 'undefined' && S && S.profile) || {};
+  const last = p.lastDeload ? Date.parse(p.lastDeload) : NaN;
+  if (now - last < 14 * 86400000) return { deload: false, reason: '' };
+  const sig = deloadBySignals(history, now);
+  return sig.deload ? sig : deloadByCalendar(history, now);
+}
+
+function deloadBySignals(history, nowMs) {
   if (!Array.isArray(history) || history.length < 6) {
     return { deload: false, reason: '' };
   }
@@ -3934,12 +3926,9 @@ function shouldDeload(history, nowMs) {
       };
     }
   }
-  return deloadByCalendar(history, now);
+  return { deload: false, reason: '' };
 }
 
-// Spec 001 (E17) : deload mixte. En plus des signaux ci-dessus, une semaine
-// allégée est suggérée toutes les 4 à 8 semaines (6 par défaut) depuis le
-// dernier deload déclaré, ou depuis la première séance.
 function deloadByCalendar(history, now) {
   if (!window.Hypertrophy) return { deload: false, reason: '' };
   const p = (typeof S !== 'undefined' && S && S.profile) || {};
@@ -5576,8 +5565,6 @@ const VOLUME_ZONES = [
   { key: 'core',      label: 'Gainage' },
 ];
 
-// Spec 001 (E4) : séries dures par muscle sur 7 jours glissants. Le seuil
-// d'alerte (30 par défaut) est un garde-fou de conception, réglable.
 function computeWeeklyVolume(nowMs) {
   return window.Hypertrophy.weeklyHardSets(S.history || [], nowMs);
 }
@@ -7241,6 +7228,7 @@ function runEffortTimer(e) {
     const cleanup = () => {
       clearInterval(interval);
       stopAudio(audioRef);
+      card.classList.remove('flash-green');
       stopBtn.onclick = null;
       skipBtn.onclick = null;
     };
@@ -7263,7 +7251,6 @@ function runEffortTimer(e) {
 
     stopBtn.onclick = () => {
       cleanup();
-      card.classList.remove('flash-green');
       if (beepAt === null) {
         resolve({held: false, dropped: true, heldSecs: e.reps - left});
       } else {

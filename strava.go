@@ -752,9 +752,8 @@ func stravaFetchActivitesBrutes(uid string, days int) ([]stravaActivity, error) 
 	return acts, nil
 }
 
-// Spec 001 (E18) : Strava ne sert qu'au cardio. La musculation est saisie
-// série par série dans l'appli ; une séance de salle enregistrée aussi par la
-// montre compterait deux fois dans la charge et l'énergie.
+// La musculation est saisie série par série dans l'appli : importée aussi
+// depuis la montre, elle compterait deux fois dans la charge et l'énergie.
 var stravaTypesMuscu = map[string]bool{
 	"WeightTraining": true,
 	"Crossfit":       true,
