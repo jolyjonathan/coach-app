@@ -1,0 +1,46 @@
+# 001 — Tâches
+
+`[P]` : parallélisable (fichiers disjoints). `[J]` : action de Jonathan.
+
+| # | Tâche | Phase | Exigences / CA | Fichiers ou livrable | Dépend de | État |
+|---|---|---|---|---|---|---|
+| T1 | Relevé des exécutions de workflows du 01/03 au 31/03/2026 et des usages de `INFRA_REPO_TOKEN` `[J]` (commande `gh` fournie) | P0 | E1, CA1 | `docs/2026_12_10_releve-ci-trivy.md` | — | à faire |
+| T2 | Épingler toutes les actions par SHA, govulncheck épinglé | P0 | E1, CA1 | `.github/workflows/*.yml` | — | à faire |
+| T3 `[P]` | Go 1.26.x et `x/crypto` à jour, `go test ./...` vert | P0 | E1, CA1 | `go.mod`, `go.sum`, `Dockerfile` | — | à faire |
+| T4 | Dump daté de la base de prod, restauration à blanc, archivage hors cluster `[J]` | P0 | E2, CA2 | `_sauvegardes/` (hors dépôt) | — | à faire |
+| T5 `[P]` | Drapeaux de modules (serveur + interface), inscription publique fermée, compte unique | P0 | E2, R8 | `main.go`, `auth.go`, `public/app.js`, `public/index.html` | — | à faire |
+| T6 `[P]` | Supprimer le test de temps de réaction | P0 | E7, CA7 | `public/app.js`, `public/gamification.js`, `public/science.js` | — | à faire |
+| T7 | Chiffrement AES-GCM du blob `workouts` + test « illisible sans clé » | P0 | E12, CA12 | `sqlstore.go`, `helpers.go`, tests | T3 | à faire |
+| T8 | Réveil de staging (replica 1, base neuve, Secret de clé) `[J]` pour le push d'infra | P0 | E2, CA2 | `jjoly-infra/apps/coach/staging/` | T2, T4, T7 | à faire |
+| T9 | Revue `/code-review` de la phase 0, validation | P0 | — | — | T1 à T8 | à faire |
+| T10 | Modèle de série : `rir`, muscles et coefficients du catalogue | P1 | E3, CA3 | `public/exercises-data.js`, `public/core.js` | T9 | à faire |
+| T11 | Volume par muscle et par semaine, alerte réglable (30) | P1 | E4, CA3, CA4 | `public/programming.js`, tests | T10 | à faire |
+| T12 | Double progression, repos 90 s, RIR cible | P1 | E5, CA5 | `public/programming.js`, `public/app.js` | T10 | à faire |
+| T13 `[P]` | e1RM Mayhew/Epley bornés, Kalman corrigé, IC, plateau | P1 | E6, CA6 | `public/bayesian.js`, tests | T10 | à faire |
+| T14 `[P]` | Banister en graphique sRPE 7/28 j, périodisation auto coupée, deload mixte | P1 | E7, E17, CA7 | `public/banister.js`, `public/cycle.js` | T9 | à faire |
+| T15 | Message de prudence nuit courte / FC de repos haute | P1 | E15, CA15 | `public/app.js` | T9 | à faire |
+| T16 | e2e Playwright d'une séance, `/code-review`, essai réel sur staging, validation | P1 | CA3 à CA7, CA15 | `e2e/` | T10 à T15 | à faire |
+| T17 | Health Auto Export Premium et automatisation REST vers staging `[J]` | P2 | E8 | iPhone | T16, D-20 | à faire |
+| T18 | Table `glucose_samples`, analyse `blood_glucose`, unités, import idempotent, chiffrement | P2 | E8, E12, CA8 | `physio.go`, `sqlstore.go`, tests | T16 | à faire |
+| T19 | API de période et de bilan (seuils, trous) | P2 | E9, E11, CA9, CA11 | `glucose.go`, tests | T18 | à faire |
+| T20 | Courbe séance + 24 h + nuit, check-list, réglage des seuils, bilan | P2 | E9, E10, E11, CA9 à CA11 | `public/app.js`, nouveau `public/glucose.js` | T19 | à faire |
+| T21 | Export RGPD complet, suppression totale, contrôle des requêtes sortantes | P2 | E12, CA12 | `data.go`, tests | T18 | à faire |
+| T22 | `/code-review` + revue de sécurité de l'ingestion, validation | P2 | CA8 à CA12 | — | T17 à T21 | à faire |
+| T23 | Script d'import Ciqual (xlsx), table `foods`, cache Open Food Facts | P3 | E13, CA13 | `scripts/`, `foods.go`, tests | T22 | à faire |
+| T24 | Journal par repas, glucides sur la courbe | P3 | E13, E14, CA13, CA14 | `public/` | T23 | à faire |
+| T25 `[P]` | Tendance du poids, tour de taille | P3 | E16, CA16 | `public/` | T22 | à faire |
+| T26 | `/code-review`, validation | P3 | CA13, CA14, CA16 | — | T23 à T25 | à faire |
+| T27 | Passage en prod, clé prod au séquestre `[J]`, restauration à blanc, staging à 0 | P4 | E2, tous les CA | `jjoly-infra/apps/coach/prod/` | T26 | à faire |
+| T28 | Strava cardio seulement, échange côté serveur vérifié | P1 | E18 | `strava.go` | T9 | à faire |
+
+## Vérification de cohérence (10/12/2026)
+
+| Contrôle | Résultat |
+|---|---|
+| Chaque Must a une tâche et un CA | Oui : E1 (T1-T3, CA1), E2 (T4, T5, T8, CA2), E3-E7 (T10-T14, CA3-CA7), E8-E12 (T7, T18-T21, CA8-CA12) |
+| Chaque Should a une tâche | Oui : E13 (T23, T24), E14 (T24), E15 (T15), E16 (T25), E17 (T14), E18 (T28) |
+| Tâche orpheline | Aucune |
+| Could E19 à E22 | Hors de ces phases, comme prévu par le plan |
+| Marqueurs `[À CLARIFIER]` | Aucun |
+| Contradictions spec / plan | Aucune après les amendements D-17 à D-19 |
+| Constitution (règles globales) | Données de santé auto-hébergées, mono-utilisateur, sans finalité médicale ; aucun secret ni donnée réelle dans le dépôt |

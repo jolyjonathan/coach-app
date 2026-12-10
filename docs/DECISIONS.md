@@ -15,3 +15,11 @@
 | D-11 | 10/12/2026 | Hébergement sur le cluster k3s, exposé en public avec TLS et jeton (recommandation VPN de l'étude E6 écartée ; risque R1 de la spec) | Cadrage, lot 3 |
 | D-12 | 10/12/2026 | Ordre : séances E6 d'abord, glycémie ensuite | Cadrage, lot 3 |
 | D-13 | 10/12/2026 | Note de cadrage `docs/specs/001-nouveau-contexte/spec.md` validée telle quelle | Jonathan |
+| D-14 | 10/12/2026 | Ancien historique de prod : dump daté archivé hors du cluster, puis base neuve | Clarification |
+| D-15 | 10/12/2026 | Chaque phase est validée sur staging.coach.jjoly.eu avant la prod | Clarification |
+| D-16 | 10/12/2026 | Modules non repris (snacks, gamification, Oura, périodisation Issurin automatique, comptes coach) désactivés, code gardé ; test de temps de réaction supprimé | Clarification |
+| D-17 | 10/12/2026 | Alerte de volume par défaut à 30 séries, réglable, présentée comme garde-fou (aucune étude ne fixe ce plafond) | Vérification web |
+| D-18 | 10/12/2026 | Strava : PKCE non documenté, échange OAuth maintenu côté serveur | Vérification web |
+| D-19 | 10/12/2026 | e1RM : Mayhew par défaut, Epley en repli, Lombardi retirée | Vérification web (LeSuer 1997) |
+| D-20 | 10/12/2026 | Health Auto Export Premium nécessaire pour l'export REST : achat à décider par Jonathan avant la phase 2 | Vérification web |
+| D-21 | 10/12/2026 | Plan validé, phase 0 lancée | Jonathan |

@@ -4,7 +4,7 @@
 |---|---|
 | Statut | Validée le 10/12/2026 (note de cadrage, sans retouche) |
 | Origine | Jonathan, 10/12/2026 : « adapter coach-app à mon nouveau contexte » ; cadrage en trois lots de questions le même jour |
-| Documents liés | `docs/DECISIONS.md` (D-01 à D-13), `docs/TACHES.md` |
+| Documents liés | `docs/DECISIONS.md` (D-01 à D-20), `docs/TACHES.md` |
 
 ## Objectif
 
@@ -42,9 +42,9 @@ Reprendre coach-app, en veille depuis le 16/10/2026, pour un usage strictement p
 | E1 | Sécuriser la chaîne avant tout réveil : vérifier les exécutions des workflows autour du 19/03/2026 (tags `trivy-action` déplacés), épingler les actions par SHA, épingler govulncheck, mettre Go et `x/crypto` à jour | Must |
 | E2 | Réveiller coach-app sur le cluster k3s, exposé en public avec TLS, TOTP obligatoire et jeton dédié à l'ingestion ; ne jamais retirer coach de `apps/kustomization.yaml` ; vérifier et sauvegarder les données existantes avant toute migration | Must |
 | E3 | Faire de la série l'unité : exercice, charge, répétitions, RIR, muscles sollicités avec coefficient (direct 1, indirect 0,5) | Must |
-| E4 | Compter les séries dures par muscle et par semaine ; plage par défaut 10 à 20, alerte au-delà d'un seuil réglable (25 à 30, à vérifier) | Must |
+| E4 | Compter les séries dures par muscle et par semaine ; plage par défaut 10 à 20, alerte au-delà d'un seuil réglable, 30 par défaut, présenté comme garde-fou de conception (D-17) | Must |
 | E5 | Proposer les charges par double progression (+2,5 % au haut de la plage), RIR 1 à 2 sur les polyarticulaires lourds, repos de 90 s par défaut | Must |
-| E6 | Estimer l'e1RM avec des formules bornées (≤ 10 répétitions effectives) et un filtre de Kalman corrigé, intervalle de confiance affiché ; détecter un plateau | Must |
+| E6 | Estimer l'e1RM avec des formules bornées (Mayhew par défaut, Epley en repli, Lombardi retirée ; ≤ 10 répétitions effectives) et un filtre de Kalman corrigé, intervalle de confiance affiché ; détecter un plateau | Must |
 | E7 | Ramener Banister à un graphique descriptif sRPE 7 j / 28 j sans aucune décision ; supprimer le test de temps de réaction | Must |
 | E8 | Ingérer par Health Auto Export les échantillons de glucose horodatés, en plus des données quotidiennes déjà prises en charge (sommeil, FC de repos, VFC, poids) | Must |
 | E9 | Superposer la glycémie aux séances : pendant la séance, dans les 24 h qui suivent et sur la nuit suivante ; signaler les trous de données | Must |
@@ -56,7 +56,7 @@ Reprendre coach-app, en veille depuis le 16/10/2026, pour un usage strictement p
 | E15 | Afficher un message de prudence après une nuit courte ou une FC de repos haute, séance maintenue | Should |
 | E16 | Suivre la tendance du poids (lissage exponentiel et moyenne sur 7 jours) depuis Apple Santé ; tour de taille saisi à la main | Should |
 | E17 | Suggérer un deload de façon mixte : toutes les 4 à 8 semaines ou sur signaux | Should |
-| E18 | Garder Strava pour le cardio seulement, avec PKCE `S256` si Strava le prend en charge | Should |
+| E18 | Garder Strava pour le cardio seulement, échange OAuth côté serveur avec le secret (PKCE non documenté par Strava, D-18) | Should |
 | E19 | Journal optionnel de l'alcool et de la caféine, lu à côté de la glycémie de la nuit | Could |
 | E20 | Journal des compléments avec drapeau NF EN 17444 | Could |
 | E21 | Dépense énergétique recalculée sur 21 à 28 jours, intervalle affiché | Could |
@@ -108,7 +108,7 @@ Reprendre coach-app, en veille depuis le 16/10/2026, pour un usage strictement p
 
 ## Hypothèses (extrapolées, à confirmer)
 
-- H1 — Health Auto Export sait exporter les échantillons de glucose individuels, et pas seulement des agrégats ; son coût d'abonnement est acceptable (à vérifier pendant le plan).
+- H1 — Levée le 10/12/2026 : Health Auto Export exporte les mesures une par une (« Summarize Data » désactivé) ; export REST en Premium, 7,99 €/an ou 29,99 € à vie (voir `plan.md`).
 - H2 — La synchronisation avec fridge-app reste en l'état et ne bloque pas le réveil de coach-app.
 - H3 — Les seuils glycémiques sont fournis par Jonathan ; l'appli n'en propose aucun par défaut.
 - H4 — La pile actuelle (Go, PWA sans framework) est conservée ; le choix est confirmé au plan.
