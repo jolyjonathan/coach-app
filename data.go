@@ -175,7 +175,7 @@ func handleSaveData(w http.ResponseWriter, r *http.Request) {
 			const maxEntries = 2000
 			subArrays := []string{
 				"hooper", "lifestyle", "pvt", "intentions",
-				"weights", "measurements", "physio",
+				"weights", "measurements", "physio", "meals",
 			}
 			for _, key := range subArrays {
 				if arr, ok := body[key].([]any); ok && len(arr) > maxEntries {

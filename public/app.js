@@ -3831,6 +3831,7 @@ function openCoach() {
   show('viewCoach');
   renderAdjustments();
   renderGlucoseSettings();
+  renderMeals();
 }
 
 function openHome() {
@@ -8282,7 +8283,7 @@ function renderHistoryList() {
       const h = S.history[idx];
       if (!box || !h || !window.Glucose) return;
       btn.remove();
-      window.Glucose.renderForSession(box, h, S.profile, (path) => api('GET', path));
+      window.Glucose.renderForSession(box, h, S.profile, (path) => api('GET', path), (S.body && S.body.meals) || []);
     });
   });
 }
@@ -8319,6 +8320,154 @@ document.getElementById('glucoseSaveBtn').addEventListener('click', () => {
   queueSave();
   renderGlucoseSettings();
   showToast('Enregistré', { variant: 'success' });
+});
+
+// Journal des repas (E13, E14, D-36).
+const mealUI = { draft: [], picked: null, seq: 0 };
+
+function localDateTimeValue(ms) {
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function mealsStore() {
+  ensureBodyState();
+  if (!Array.isArray(S.body.meals)) S.body.meals = [];
+  return S.body.meals;
+}
+
+function fmtG(v) { return v == null ? '—' : (Math.round(v * 10) / 10).toLocaleString('fr-FR') + ' g'; }
+
+function renderMealDraft() {
+  const box = document.getElementById('mealDraft');
+  const save = document.getElementById('mealSaveBtn');
+  if (!box || !save) return;
+  save.disabled = mealUI.draft.length === 0;
+  if (!mealUI.draft.length) { box.innerHTML = ''; return; }
+  const t = Meals.totals({ items: mealUI.draft });
+  box.innerHTML = '<ul class="meal-items">' + mealUI.draft.map((it, i) =>
+    `<li>${escapeHtml(it.name)} · ${it.g} g · P ${fmtG(it.prot)} · G ${fmtG(it.glu)} <button type="button" class="link meal-draft-del" data-i="${i}" aria-label="Retirer">✕</button></li>`).join('') +
+    `</ul><p class="mut" style="font-size:12px">Repas en cours : protéines ${fmtG(t.prot)}, glucides ${fmtG(t.glu)}, ${Math.round(t.kcal)} kcal</p>`;
+  box.querySelectorAll('.meal-draft-del').forEach(b => b.addEventListener('click', () => {
+    mealUI.draft.splice(+b.dataset.i, 1);
+    renderMealDraft();
+  }));
+}
+
+function renderMealsToday() {
+  const box = document.getElementById('mealsToday');
+  if (!box) return;
+  const all = mealsStore();
+  const day = Meals.mealsOfDay(all, Date.now());
+  if (!day.length) { box.innerHTML = '<p class="mut">Aucun repas saisi aujourd\'hui.</p>'; return; }
+  const dt = Meals.totals({ items: day.flatMap(m => m.items || []) });
+  box.innerHTML = day.map(m => {
+    const t = Meals.totals(m);
+    const hh = new Date(m.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const basis = (m.items || []).some(it => it.basis === 'estime') ? 'estimé' : 'pesé';
+    return `<div class="row" style="justify-content:space-between;gap:8px;padding:4px 0">
+      <span>${hh} · P ${fmtG(t.prot)} · G ${fmtG(t.glu)} · ${escapeHtml(basis)}<br><span class="mut" style="font-size:12px">${(m.items || []).map(it => escapeHtml(it.name)).join(', ')}</span></span>
+      <button type="button" class="link meal-del" data-t="${escapeHtml(m.t)}" aria-label="Supprimer ce repas">🗑</button></div>`;
+  }).join('') + `<p class="mut" style="font-size:12px">Total du jour (journal) : protéines ${fmtG(dt.prot)}, glucides ${fmtG(dt.glu)}, ${Math.round(dt.kcal)} kcal. Les apports du frigo ne sont pas inclus.</p>`;
+  box.querySelectorAll('.meal-del').forEach(b => b.addEventListener('click', () => {
+    const i = all.findIndex(m => m.t === b.dataset.t);
+    if (i < 0) return;
+    all.splice(i, 1);
+    queueSave();
+    renderMealsToday();
+  }));
+}
+
+function renderMeals() {
+  const time = document.getElementById('mealTime');
+  if (!time) return;
+  if (!time.value) time.value = localDateTimeValue(Date.now());
+  const src = document.getElementById('mealsSources');
+  if (src) src.textContent = Meals.SOURCES;
+  renderMealDraft();
+  renderMealsToday();
+}
+
+function showFoodResults(foods) {
+  const box = document.getElementById('foodResults');
+  mealUI.picked = null;
+  document.getElementById('foodAddBtn').disabled = true;
+  if (!foods.length) { box.innerHTML = '<p class="mut">Aucun aliment trouvé.</p>'; return; }
+  box.innerHTML = '<div class="food-list">' + foods.map((f, i) =>
+    `<button type="button" class="sec food-pick" data-i="${i}" style="display:block;width:100%;text-align:left;margin:2px 0">${escapeHtml(f.name)}<span class="mut" style="font-size:11px"> · ${f.source === 'off' ? 'Open Food Facts' : 'Ciqual'} · P ${fmtG(f.prot)} · G ${fmtG(f.glu)} /100 g</span></button>`).join('') + '</div>';
+  box.querySelectorAll('.food-pick').forEach(b => b.addEventListener('click', () => {
+    mealUI.picked = foods[+b.dataset.i];
+    box.querySelectorAll('.food-pick').forEach(x => x.classList.toggle('active', x === b));
+    document.getElementById('foodAddBtn').disabled = false;
+    document.getElementById('foodGrams').focus();
+  }));
+}
+
+async function searchFoods(params) {
+  const seq = ++mealUI.seq;
+  const box = document.getElementById('foodResults');
+  box.innerHTML = '<p class="mut">Recherche…</p>';
+  try {
+    const r = await api('GET', '/api/foods/search?' + params);
+    if (seq !== mealUI.seq) return;
+    showFoodResults(Array.isArray(r.foods) ? r.foods : []);
+  } catch (e) {
+    if (seq !== mealUI.seq) return;
+    const msg = e.status === 404 ? 'Produit inconnu d\'Open Food Facts.'
+      : e.status === 400 ? 'Code-barres invalide (8 à 14 chiffres).'
+      : e.status === 502 ? 'Open Food Facts ne répond pas, réessaie plus tard.'
+      : 'Recherche indisponible pour le moment.';
+    box.innerHTML = `<p class="mut">${msg}</p>`;
+  }
+}
+
+let foodQueryTimer = null;
+document.getElementById('foodQuery').addEventListener('input', (ev) => {
+  clearTimeout(foodQueryTimer);
+  const q = ev.target.value.trim();
+  if (q.length < 2) { mealUI.seq++; document.getElementById('foodResults').innerHTML = ''; return; }
+  foodQueryTimer = setTimeout(() => searchFoods('q=' + encodeURIComponent(q)), 250);
+});
+
+document.getElementById('foodBarcodeBtn').addEventListener('click', () => {
+  const code = document.getElementById('foodBarcode').value.replace(/\s+/g, '');
+  if (!/^\d{8,14}$/.test(code)) {
+    showToast('Code-barres invalide', { variant: 'error', message: '8 à 14 chiffres.' });
+    return;
+  }
+  searchFoods('barcode=' + code);
+});
+
+document.getElementById('foodAddBtn').addEventListener('click', () => {
+  const it = Meals.itemFromFood(mealUI.picked, document.getElementById('foodGrams').value, document.getElementById('mealBasis').value);
+  if (!it) {
+    showToast('Quantité invalide', { variant: 'error', message: 'Entre 1 et 5 000 g.' });
+    return;
+  }
+  mealUI.draft.push(it);
+  document.getElementById('foodGrams').value = '';
+  renderMealDraft();
+});
+
+document.getElementById('mealSaveBtn').addEventListener('click', () => {
+  if (!mealUI.draft.length || !S.profile) return;
+  const ms = Date.parse(document.getElementById('mealTime').value);
+  if (!Number.isFinite(ms)) {
+    showToast('Heure invalide', { variant: 'error' });
+    return;
+  }
+  const meals = mealsStore();
+  let t = new Date(ms).toISOString();
+  while (meals.some(m => m.t === t)) t = new Date(Date.parse(t) + 1000).toISOString();
+  meals.push({ t, items: mealUI.draft.slice(0, 40) });
+  meals.sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
+  if (meals.length > 2000) meals.splice(0, meals.length - 2000);
+  mealUI.draft = [];
+  document.getElementById('mealTime').value = localDateTimeValue(Date.now());
+  queueSave();
+  renderMeals();
+  showToast('Repas enregistré', { variant: 'success' });
 });
 
 // CA10 : la check-list est celle de l'utilisateur, sans aucune valeur mesurée.

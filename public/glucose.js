@@ -84,7 +84,14 @@
   const fmtMin = (m) => (m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') : m + ' min');
   const fmtTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-  function chartSvg(samples, from, to, w, th) {
+  function mealMarks(meals, from, to) {
+    return (meals || []).map(m => ({ t: Date.parse(m && m.t), items: (m && m.items) || [] }))
+      .filter(m => Number.isFinite(m.t) && m.t >= from && m.t <= to)
+      .map(m => ({ t: m.t, glu: Math.round(m.items.reduce((a, it) => a + (Number.isFinite(+it.glu) ? +it.glu : 0), 0) * 10) / 10 }))
+      .sort((a, b) => a.t - b.t);
+  }
+
+  function chartSvg(samples, from, to, w, th, marks) {
     const W = 320, Hh = 140, P = 22;
     const vmax = Math.max(250, ...samples.map(x => x.v), th.high || 0) + 10;
     const vmin = 40;
@@ -104,6 +111,7 @@
       ${band(w.before.start, w.before.end, 'g-before')}${band(w.session.start, w.session.end, 'g-session')}${band(w.night.start, w.night.end, 'g-night')}${gapMarks}
       ${line(th.low, 'g-th')}${line(th.high, 'g-th')}
       <path class="g-line" d="${path}"/>
+      ${(marks || []).map(m => `<line class="g-meal" x1="${x(m.t).toFixed(1)}" x2="${x(m.t).toFixed(1)}" y1="${P / 2}" y2="${Hh - P}"/><text class="g-lab g-meal-lab" x="${x(m.t).toFixed(1)}" y="${P / 2 - 2}" text-anchor="middle">${m.glu > 0 ? Math.round(m.glu) + ' g' : '🍽'}</text>`).join('')}
       <text class="g-lab" x="${P}" y="${Hh - 4}">${fmtTime(from)}</text>
       <text class="g-lab" x="${W - P}" y="${Hh - 4}" text-anchor="end">${fmtTime(to)}</text>
     </svg>`;
@@ -122,7 +130,7 @@
     return `<table class="glucose-sum"><tr><th></th><th>Sous ${th.low || '—'}</th><th>Au-dessus de ${th.high || '—'}</th><th>Temps mesuré</th></tr>${rows}</table>`;
   }
 
-  async function renderForSession(el, h, profile, fetcher) {
+  async function renderForSession(el, h, profile, fetcher, meals) {
     const w = windowsFor(h);
     const from = w.before.start;
     const to = Math.min(w.after24.end, Date.now());
@@ -146,13 +154,15 @@
     const gapTxt = g.length
       ? `<p class="mut" style="font-size:12px">${g.length} trou${g.length > 1 ? 's' : ''} de plus de 30 min sans mesure (zones hachurées).</p>`
       : '';
-    el.innerHTML = chartSvg(samples, from, to, w, th) +
-      '<p class="mut" style="font-size:12px">Bande grise : l\'heure avant la séance. Bande claire : séance. Bande sombre : nuit suivante. Lignes : tes seuils.</p>' +
+    const marks = mealMarks(meals, from, to);
+    const mealTxt = marks.length ? ' Traits verticaux : tes repas, avec leurs glucides.' : '';
+    el.innerHTML = chartSvg(samples, from, to, w, th, marks) +
+      '<p class="mut" style="font-size:12px">Bande grise : l\'heure avant la séance. Bande claire : séance. Bande sombre : nuit suivante. Lignes : tes seuils.' + mealTxt + '</p>' +
       gapTxt + summaryHtml(samples, w, th) +
       `<p class="mut" style="font-size:12px;margin-top:6px">${DISCLAIMER}</p>`;
   }
 
-  const api = { sessionWindow, nightAfter, windowsFor, gaps, summarize, thresholds, renderForSession, DISCLAIMER };
+  const api = { sessionWindow, nightAfter, windowsFor, gaps, summarize, thresholds, mealMarks, renderForSession, DISCLAIMER };
   if (typeof window !== 'undefined') window.Glucose = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

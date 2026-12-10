@@ -976,6 +976,34 @@
       <button id="glucoseSaveBtn" type="button" class="sec w-full mt8">Enregistrer</button>
     </div>
 
+    <div class="card" id="mealsCard">
+      <h2>🍽️ Repas</h2>
+      <p class="mut" style="font-size:12px;line-height:1.5">
+        Journal de tes repas : protéines et glucides. Les glucides d'un repas pris dans l'heure avant une séance,
+        ou dans les 24 heures après, s'affichent sur sa courbe de glycémie. Les apports envoyés par le frigo restent à part
+        et ne sont jamais additionnés à ce journal.
+      </p>
+      <div class="row mt8" style="gap:8px">
+        <label class="flex1">Heure<input type="datetime-local" id="mealTime"></label>
+        <label class="flex1">Méthode<select id="mealBasis"><option value="pese">Pesé</option><option value="estime">Estimé</option></select></label>
+      </div>
+      <label class="mt8" style="display:block">Aliment<input type="search" id="foodQuery" maxlength="80" placeholder="ex. riz basmati cuit" autocomplete="off"></label>
+      <div class="row mt8" style="gap:8px">
+        <label class="flex1">ou code-barres<input type="text" id="foodBarcode" inputmode="numeric" pattern="[0-9]{8,14}" maxlength="14" placeholder="8 à 14 chiffres"></label>
+        <button id="foodBarcodeBtn" type="button" class="sec" style="align-self:flex-end">Chercher</button>
+      </div>
+      <div id="foodResults" class="mt8"></div>
+      <div class="row mt8" style="gap:8px">
+        <label class="flex1">Quantité (g)<input type="number" id="foodGrams" min="1" max="5000" step="1" inputmode="numeric"></label>
+        <button id="foodAddBtn" type="button" class="sec" style="align-self:flex-end" disabled>Ajouter</button>
+      </div>
+      <div id="mealDraft" class="mt8"></div>
+      <button id="mealSaveBtn" type="button" class="w-full mt8" disabled>Enregistrer le repas</button>
+      <h3 class="mt8" style="font-size:14px">Aujourd'hui</h3>
+      <div id="mealsToday"><p class="mut">Aucun repas saisi aujourd'hui.</p></div>
+      <p class="mut" id="mealsSources" style="font-size:11px;margin-top:8px"></p>
+    </div>
+
     <!-- Guide -->
     <div class="card">
       <h2>📚 Guide des exercices</h2>
@@ -1192,6 +1220,7 @@
 <script src="/static/programming.js"></script>
 <script src="/static/hypertrophy.js"></script>
 <script src="/static/glucose.js"></script>
+<script src="/static/meals.js"></script>
 <script src="/static/bayesian.js"></script>
 <script src="/static/banister.js"></script>
 <script src="/static/science.js"></script>

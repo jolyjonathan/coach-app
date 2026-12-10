@@ -46,7 +46,7 @@ func TestMain(m *testing.M) {
 // package tournent en série, donc un TRUNCATE global est sûr.
 func resetDBTables(t *testing.T) {
 	t.Helper()
-	for _, tbl := range []string{"users", "sessions", "workouts", "glucose_samples"} {
+	for _, tbl := range []string{"users", "sessions", "workouts", "glucose_samples", "foods_off"} {
 		if _, err := dbConn.Exec("TRUNCATE TABLE " + tbl); err != nil {
 			t.Fatalf("truncate %s: %v", tbl, err)
 		}
@@ -142,6 +142,7 @@ func newTestServer(t *testing.T) (*http.ServeMux, func()) {
 	mux.HandleFunc("DELETE /api/admin/users/{id}", requireAdmin(require2FA(handleAdminDeleteUser)))
 	mux.HandleFunc("GET /api/admin/users/{id}/data", requireAdmin(require2FA(handleAdminGetUserData)))
 	mux.HandleFunc("GET /api/glucose", requireAuth(require2FA(handleGlucoseRange)))
+	mux.HandleFunc("GET /api/foods/search", requireAuth(require2FA(handleFoodSearch)))
 	mux.HandleFunc("GET /api/physio/integrations", requireAuth(require2FA(handlePhysioListIntegrations)))
 	mux.HandleFunc("POST /api/physio/webhook/{uid}/{secret}", handlePhysioWebhook)
 

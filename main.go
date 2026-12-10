@@ -158,6 +158,8 @@ func main() {
 		mux.HandleFunc("POST /api/physio/sync",
 			rateLimit("physio_sync", 30, 1*time.Hour, requireAuth(require2FA(handlePhysioSync))))
 	}
+	mux.HandleFunc("GET /api/foods/search",
+		rateLimit("foods", 120, 1*time.Minute, requireAuth(require2FA(handleFoodSearch))))
 	// Webhook : sans auth de session — validé par {uid, secret} path. Rate
 	// limit serré (un push externe légitime fait 1-4 calls/jour).
 	mux.HandleFunc("POST /api/physio/webhook/{uid}/{secret}",

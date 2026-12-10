@@ -960,10 +960,12 @@
   .glucose-chart .g-line{fill:none;stroke:var(--accent);stroke-width:1.6}
   .glucose-chart .g-session{fill:var(--accent);opacity:.12}
   .glucose-chart .g-before{fill:var(--mut);opacity:.10}
+  .glucose-chart .g-meal{stroke:var(--accent);stroke-width:1;stroke-dasharray:2 2}
   .glucose-chart .g-night{fill:var(--txt-soft);opacity:.12}
   .glucose-chart .g-gap{fill:var(--warn);opacity:.15}
   .glucose-chart .g-th{stroke:var(--txt-soft);stroke-dasharray:3 3;stroke-width:1}
   .glucose-chart .g-lab{font-size:9px;fill:var(--txt-soft)}
+  .glucose-chart .g-meal-lab{font-size:8px;fill:var(--accent)}
   .glucose-sum{width:100%;font-size:12px}
   .glucose-sum td,.glucose-sum th{padding:3px 4px;text-align:left}
   .check-item{display:flex;gap:8px;align-items:center;padding:6px 0}

@@ -124,7 +124,7 @@ try {
 // modularité) — scripts classiques à portée globale partagée, chargés AVANT
 // app.js exactement comme dans index.html.
 for (const mod of ['i18n.js', 'core.js', 'exercises-data.js', 'gamification.js',
-                   'banister.js', 'hypertrophy.js', 'glucose.js', 'bayesian.js', 'cycle.js', 'blockreview.js']) {
+                   'banister.js', 'hypertrophy.js', 'glucose.js', 'meals.js', 'bayesian.js', 'cycle.js', 'blockreview.js']) {
   try {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', mod), 'utf8'),
       sandbox, { filename: mod });
@@ -392,6 +392,52 @@ test('CA9: fenêtres séance, 24 h et nuit suivante', () => {
   eq(new Date(G.nightAfter(late).end).getHours(), 7);
   const lateEve = new Date(2026, 11, 10, 23, 40).getTime();
   eq(G.nightAfter(lateEve).start, lateEve);
+});
+
+test('CA14: repas à la limite de la fenêtre affiché, repas hors fenêtre écarté', () => {
+  const G = ctx.Glucose, M = 60000;
+  const end = new Date(2026, 11, 10, 18, 30).getTime();
+  const h = { date: new Date(end).toISOString(), sets: [{ t: new Date(end - 3600000).toISOString() }, { t: new Date(end).toISOString() }] };
+  const w = G.windowsFor(h);
+  const meals = [
+    { t: new Date(w.before.start).toISOString(), items: [{ glu: 40 }, { glu: 12.5 }] },
+    { t: new Date(w.before.start - M).toISOString(), items: [{ glu: 30 }] },
+    { t: new Date(w.session.end + 30 * M).toISOString(), items: [{ prot: 30 }] },
+  ];
+  const marks = G.mealMarks(meals, w.before.start, w.after24.end);
+  eq(marks.length, 2);
+  eq(marks[0].t, w.before.start);
+  eq(marks[0].glu, 52.5);
+  eq(marks[1].glu, 0);
+  eq(G.mealMarks(undefined, 0, 1).length, 0);
+});
+test('E13: valeurs d\'un aliment ramenées à la quantité, méthode gardée', () => {
+  const Ml = ctx.Meals;
+  const it = Ml.itemFromFood({ source: 'ciqual', code: '36018', name: 'Poulet', kcal: 121, prot: 23.4, glu: 0 }, 150, 'pese');
+  eq(it.prot, 35.1);
+  eq(it.kcal, 181.5);
+  eq(it.glu, 0);
+  eq(it.basis, 'pese');
+  eq(it.src, 'ciqual');
+  eq(it.fib, undefined);
+  eq(Ml.itemFromFood({ name: 'x' }, 0, 'pese'), null);
+  eq(Ml.itemFromFood({ name: 'x', prot: 10 }, 50, 'nimporte').basis, 'estime');
+  const tot = Ml.totals({ items: [it, Ml.itemFromFood({ source: 'off', code: '3017620422003', name: 'Pâte', prot: 6, glu: 57.5 }, 20, 'estime')] });
+  eq(tot.prot, 36.3);
+  eq(tot.glu, 11.5);
+});
+test('E13: repas du jour triés, autres jours écartés', () => {
+  const Ml = ctx.Meals;
+  const d = new Date(2026, 11, 10, 12, 0).getTime();
+  const meals = [
+    { t: new Date(2026, 11, 10, 19, 0).toISOString(), items: [] },
+    { t: new Date(2026, 11, 10, 8, 0).toISOString(), items: [] },
+    { t: new Date(2026, 11, 9, 23, 0).toISOString(), items: [] },
+    { t: 'pas une date', items: [] },
+  ];
+  const day = Ml.mealsOfDay(meals, d);
+  eq(day.length, 2);
+  eq(new Date(day[0].t).getHours(), 8);
 });
 
 // --- Deload mixte (E17) ---
